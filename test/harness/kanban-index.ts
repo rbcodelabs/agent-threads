@@ -477,6 +477,22 @@ void view.onOpen();
   view.render();
 };
 
+// Drives a Project orchestrator chip state (needs ?orchprojects=1): `__setOrchState('k-orch-hiptrip', { running, permission, question, plan, error })`.
+(window as any).__setOrchState = (threadId: string, st: { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean; error?: string }) => {
+  const t = manager.getThread(threadId) as unknown as { pendingQuestions?: unknown; pendingPlan?: string; lastError?: string };
+  if (st.running) m.sessions.set(threadId, { turnInFlight: true }); else m.sessions.delete(threadId);
+  if (st.permission) m.pendingPermissions.set(threadId, { toolName: 'Bash', detail: JSON.stringify({ command: 'npm run deploy -- --env=production' }), promptId: ++harnessPromptSeq });
+  else m.pendingPermissions.delete(threadId);
+  t.pendingQuestions = st.question ? [{ question: 'Should I roll the release forward to all regions?', header: 'Question', multiSelect: false, options: [{ label: 'Yes', description: 'Go' }, { label: 'No', description: 'Hold' }] }] : undefined;
+  t.pendingPlan = st.plan ? 'Approve the rollout plan' : undefined;
+  t.lastError = st.error;
+  view.render();
+};
+(window as any).__renameProject = (projectId: string, name: string) => {
+  const project = kanbanFixtureProjects.find((p) => p.id === projectId);
+  if (project) { project.name = name; view.render(); }
+};
+
 // ── fix/scheduled-wakeup-visibility regression helpers ──────────────────────
 // Mirrors the equivalent helpers in test/harness/index.ts — lets screenshot
 // tests drive the real ThreadManager → KanbanView.handleEvent → scheduleRender

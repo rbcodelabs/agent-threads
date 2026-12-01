@@ -11958,7 +11958,7 @@ button.ct-agent-crumb:focus-visible {
 .ct-kanban-orch-chip-slot .ct-orch-chip-label { display: none; }
 .ct-kanban-orch-chip-slot .ct-orch-chip { padding: 2px 6px; gap: 4px; }
 /* Compact chip (icon + dot + count): project names keep priority over the label when the header is narrow. */
-@container (max-width: 320px) { .ct-agents-project-header .ct-orch-chip-label, .ct-kanban-col-header .ct-orch-chip-label { display: none; } .ct-agents-project-header .ct-orch-chip, .ct-kanban-col-header .ct-orch-chip { padding: 2px 6px; gap: 4px; } }
+@container (max-width: 380px) { .ct-agents-project-header .ct-orch-chip-label, .ct-kanban-col-header .ct-orch-chip-label { display: none; } .ct-agents-project-header .ct-orch-chip, .ct-kanban-col-header .ct-orch-chip { padding: 2px 6px; gap: 4px; } }
 
 .ct-orch-pop {
   position: fixed; z-index: var(--layer-popover, 50); width: 300px; max-width: calc(100vw - 16px);
