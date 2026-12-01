@@ -698,8 +698,9 @@ export class KanbanView extends ItemView {
       renderOrchestratorChip(this.portfolioChipSlot, { key: 'portfolio', scope: 'Portfolio', fixedLabel: 'Portfolio', thread: orchestrators.portfolio }, this.chipDeps());
     }
     const chipsOnColumns = this.groupBy === 'project' && !q;
-    if (chipsOnColumns) {
-      const ids = new Set([orchestrators.portfolio?.id, ...Array.from(orchestrators.byProject.values(), t => t.id)]);
+    if (!q) {
+      // The Portfolio orchestrator is a chip in every grouping; Project orchestrators only where columns can carry them.
+      const ids = new Set([orchestrators.portfolio?.id, ...(chipsOnColumns ? Array.from(orchestrators.byProject.values(), t => t.id) : [])]);
       threads = threads.filter(t => !ids.has(t.id));
     }
     const columnChips = chipsOnColumns && !this.needsYouOnly ? orchestrators.byProject : new Map<string, Thread>();

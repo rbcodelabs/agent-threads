@@ -11952,7 +11952,8 @@ button.ct-agent-crumb:focus-visible {
 .ct-kanban-orch-chip-slot:empty { display: none; }
 /* The dock (orb + tray) is the Portfolio surface in the compact strip: the chip would overflow its nowrap row, so it yields there. */
 .ct-agents-root.ct-mobile .ct-kanban-orch-chip-slot,
-.ct-agents-panel-meta:has(.ct-orch-dock[data-mode="orb"]) .ct-kanban-orch-chip-slot { display: none; }
+.ct-agents-panel-meta:has(.ct-orch-dock[data-mode="orb"]) .ct-kanban-orch-chip-slot,
+.ct-agents-panel-meta:has(.ct-orch-reason) .ct-kanban-orch-chip-slot { display: none; }
 /* Beside the dock the chip is compact (icon + dot + count; full text stays in the tooltip/aria-label) so the dock's status reason keeps its room. */
 .ct-kanban-orch-chip-slot .ct-orch-chip-label { display: none; }
 .ct-kanban-orch-chip-slot .ct-orch-chip { padding: 2px 6px; gap: 4px; }

@@ -3685,22 +3685,20 @@ test.describe('Agent Threads UI', () => {
     }
   });
 
-  test('agents list — orchestrator badge remains visible beside a truncated title', async ({ page }) => {
+  test('agents list — Portfolio orchestrator is a chip in the toolbar, not a row, and stays inside a narrow pane', async ({ page }) => {
     await page.setViewportSize({ width: 1240, height: 844 });
     await page.goto(kanbanUrl + '?dashboard=1');
     await page.evaluate(() => (window as any).__setOrchestrator('k-hiptrip-running'));
     await page.locator('#app').evaluate(host => { host.style.width = '280px'; });
-    const row = page.locator('.ct-agents-row').filter({ has: page.locator('.ct-portfolio-orchestrator-badge') });
-    const badge = row.locator('.ct-portfolio-orchestrator-badge');
-    await expect(badge).toBeVisible();
-    const bounds = await row.evaluate((rowEl) => {
-      const badgeEl = rowEl.querySelector('.ct-orchestrator-badge')!;
-      const rowRect = rowEl.getBoundingClientRect();
-      const badgeRect = badgeEl.getBoundingClientRect();
-      return { left: badgeRect.left >= rowRect.left, right: badgeRect.right <= rowRect.right };
+    const chip = page.locator('.ct-agents-orch-toolbar .ct-orch-chip');
+    await expect(chip).toBeVisible();
+    await expect(page.locator('.ct-agents-row .ct-portfolio-orchestrator-badge')).toHaveCount(0);
+    const bounds = await chip.evaluate((el) => {
+      const bar = el.parentElement!.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { left: r.left >= bar.left, right: r.right <= bar.right };
     });
     expect(bounds).toEqual({ left: true, right: true });
-    await expect(row.locator('.ct-agents-row-title-text')).toHaveCSS('text-overflow', 'ellipsis');
   });
 
   test('agents list — narrow exceptional states remain usable', async ({ page }) => {
@@ -3808,21 +3806,18 @@ test.describe('Agent Threads UI', () => {
     await expect(page.locator('.ct-kanban-col', { hasText: 'Working' }).getByText(cardTitle)).toHaveCount(0);
   });
 
-  test('kanban board — orchestrator badge on matching card', async ({ page }) => {
-    // appendOrchestratorBadge only fires when a card's threadId matches
-    // settings.orchestratorThreadId — confirm the bot badge appears next to
-    // that one card's title and no other card's.
+  test('kanban board — Portfolio orchestrator is a toolbar chip and no longer a card', async ({ page }) => {
     await page.setViewportSize({ width: 1240, height: 820 });
     await page.goto(kanbanUrl);
     await page.waitForSelector('.ct-kanban-board');
 
     const cardTitle = 'Add "why this place" provenance layer'; // kanbanRunningThreadId's card
-    await expect(page.locator('.ct-orchestrator-badge')).toHaveCount(0);
+    await expect(page.locator('.ct-kanban-card', { hasText: cardTitle })).toHaveCount(1);
+    await expect(page.locator('.ct-orch-chip')).toHaveCount(0);
 
     await page.evaluate(() => (window as any).__setOrchestrator('k-hiptrip-running'));
-    const badgedCard = page.locator('.ct-kanban-card', { hasText: cardTitle });
-    await expect(badgedCard.locator('.ct-orchestrator-badge')).toHaveCount(1);
-    await expect(page.locator('.ct-orchestrator-badge')).toHaveCount(1);
+    await expect(page.locator('.ct-kanban-card', { hasText: cardTitle })).toHaveCount(0);
+    await expect(page.locator('.ct-kanban-orch-chip-slot .ct-orch-chip')).toHaveCount(1);
     await page.waitForTimeout(200);
     await shot(page, 'kanban-orchestrator-badge.png', { fullPage: true });
   });
