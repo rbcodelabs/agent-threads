@@ -12,7 +12,7 @@ import { setIcon } from 'obsidian';
 import type { ThreadManager } from './ThreadManager';
 import type { Thread } from './types';
 import { appendPermissionButtons, type PermissionButtonDeps } from './permissionCard';
-import { summarizePermissionDetail } from './permissionDetail';
+import { summarizePermissionDetail, isFullyShownDetail } from './permissionDetail';
 import { formatToolName } from './toolNameUtils';
 import { answerPendingQuestions } from './questionActions';
 import { questionAnswerDeps } from './managerActionDeps';
@@ -33,6 +33,8 @@ export interface OrchestratorChipDeps {
   saveSettings(): Promise<void>;
   hostExecAllowAlways(): boolean;
   openThread(threadId: string): void;
+  /** Which view renders the chip ('agents' | 'board'): a popover only follows re-renders of the view that opened it. */
+  viewId: string;
 }
 
 export interface OrchestratorChipSpec {
@@ -45,18 +47,20 @@ export interface OrchestratorChipSpec {
   thread: Thread;
 }
 
-export function liveChipFlags(manager: ChipManager, thread: Pick<Thread, 'id' | 'lastError'>): ChipFlags {
+export function liveChipFlags(manager: ChipManager, thread: Pick<Thread, 'id' | 'lastError' | 'proposedReply' | 'pendingDecisions'>): ChipFlags {
   return {
     isRunning: manager.isRunning(thread.id),
     hasActiveBackgroundTasks: manager.hasActiveBackgroundTasks(thread.id),
     hasPendingPermission: manager.hasPendingPermission(thread.id),
     hasPendingQuestion: manager.hasPendingQuestion(thread.id),
     hasPendingPlan: manager.hasPendingPlan(thread.id),
+    hasProposedReply: !!thread.proposedReply,
+    pendingDecisionCount: thread.pendingDecisions?.length ?? 0,
     lastError: thread.lastError,
   };
 }
 
-export function liveChipState(manager: ChipManager, thread: Pick<Thread, 'id' | 'lastError'>): ChipState {
+export function liveChipState(manager: ChipManager, thread: Pick<Thread, 'id' | 'lastError' | 'proposedReply' | 'pendingDecisions'>): ChipState {
   return deriveChipState(liveChipFlags(manager, thread)).state;
 }
 
@@ -68,6 +72,30 @@ interface Active {
   spec: OrchestratorChipSpec;
   deps: OrchestratorChipDeps;
   signature: string;
+}
+
+const afterFrame = (doc: Document, fn: () => void): void => {
+  const view = doc.defaultView;
+  if (view?.requestAnimationFrame) view.requestAnimationFrame(() => fn()); else setTimeout(fn, 0);
+};
+let sweepScheduled = false;
+
+/**
+ * Views call this at the end of every render: an open popover whose chip did not come back (column filtered out,
+ * view closed, orchestrator archived) is closed rather than stranded.
+ */
+export function sweepOrchestratorPopover(): void {
+  if (sweepScheduled || !active) return;
+  sweepScheduled = true;
+  setTimeout(() => {
+    sweepScheduled = false;
+    if (active && !active.chip.isConnected) closePopover(false);
+  }, 0);
+}
+
+/** A view is closing: take its popover (if it owns the open one) down with it. */
+export function closeOrchestratorPopoverFor(viewId: string): void {
+  if (active && active.deps.viewId === viewId) closePopover(false);
 }
 
 let pop: HTMLElement | null = null;
@@ -110,7 +138,8 @@ export function renderOrchestratorChip(parent: HTMLElement, spec: OrchestratorCh
     chip.addEventListener('click', e => { e.stopPropagation(); deps.openThread(spec.thread.id); });
   }
 
-  if (active && active.key === spec.key) rebindActive(chip, spec, deps, opens);
+  if (active && active.key === spec.key && active.deps.viewId === deps.viewId) rebindActive(chip, spec, deps, opens);
+  sweepOrchestratorPopover();
   return chip;
 }
 
@@ -123,9 +152,8 @@ function rebindActive(chip: HTMLElement, spec: OrchestratorChipSpec, deps: Orche
   active.deps = deps;
   chip.setAttribute('aria-expanded', 'true');
   refreshContent();
-  placeActive();
-  // After the render settles, a chip that did not come back (filtered out, view closed) must not strand the popover.
-  setTimeout(() => { if (active && !active.chip.isConnected) closePopover(false); }, 0);
+  // The view is still mid-render: measure once its layout has settled.
+  afterFrame(chip.ownerDocument, () => { if (active?.chip === chip && chip.isConnected) placeActive(); });
 }
 
 function ensurePop(doc: Document): HTMLElement {
@@ -168,6 +196,8 @@ export function closePopover(restoreFocus: boolean): void {
 interface ItemView {
   kind: PendingKind;
   text: string;
+  /** Identity of the prompt behind the item (e.g. permission promptId): a change rebuilds the popover. */
+  key?: string;
   /** Renders quick actions; falls back to a plain Open button when it adds none. */
   actions(container: HTMLElement): number;
 }
@@ -182,11 +212,24 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
         const detail = info?.detail ? ` ${summarizePermissionDetail(info.detail)}` : '';
         return {
           kind,
+          key: info ? `${info.promptId ?? ''}|${info.toolName}|${info.detail}` : '',
           text: info?.toolName ? `${formatToolName(info.toolName)}${detail}` : 'Permission required',
           actions: container => {
             appendPermissionButtons(container, thread.id, info, {
               manager, getSettings: deps.getSettings, saveSettings: deps.saveSettings, hostExecAllowAlways: deps.hostExecAllowAlways(),
+              // Prompts queue per thread: without the guard a double click (or a click on a card whose prompt was already settled) would answer the NEXT prompt.
+              guard: {
+                getPending: () => manager.getPendingPermission(thread.id),
+                onStale: () => { if (active) active.signature = ''; refreshContent(); },
+                setBusy: busy => { for (const b of Array.from(container.querySelectorAll('button'))) b.disabled = busy; },
+              },
             });
+            // What cannot be seen in full is not approved blind: Deny stays, approving happens in the thread (same rule as the dock tray).
+            if (info?.detail && !isFullyShownDetail(info.detail)) container.querySelectorAll('.ct-permission-allow, .ct-permission-always').forEach(b => b.remove());
+            if (info?.detail && !isFullyShownDetail(info.detail)) {
+              const review = container.createEl('button', { text: 'Review in thread', cls: 'ct-orch-pop-btn', attr: { type: 'button' } });
+              review.addEventListener('click', e => { e.stopPropagation(); openActiveThread(); });
+            }
             return container.childElementCount;
           },
         };
@@ -201,15 +244,20 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
           text: q?.question ?? 'Waiting for your answer',
           actions: container => {
             if (!quick) return 0;
+            const buttons: HTMLButtonElement[] = [];
             for (const option of q.options) {
               const btn = container.createEl('button', { text: option.label, cls: 'ct-orch-pop-btn', attr: { type: 'button', title: option.description } });
+              buttons.push(btn);
               btn.addEventListener('click', e => {
                 e.stopPropagation();
-                btn.disabled = true;
+                // One answer only: every option goes busy at once, and a question that was settled meanwhile must not fall into
+                // questionActions' "restored" path, which would post the answer as a chat message.
+                for (const b of buttons) b.disabled = true;
+                if (!manager.hasPendingQuestion(thread.id)) { if (active) active.signature = ''; refreshContent(); return; }
                 try {
                   answerPendingQuestions(questionAnswerDeps(manager as ThreadManager, () => deps.saveSettings()), thread.id, questions, { [q.id ?? q.question]: option.label });
                 } catch (err) {
-                  btn.disabled = false;
+                  for (const b of buttons) b.disabled = false;
                   console.error('[claude-threads] failed to answer orchestrator question:', err);
                 }
               });
@@ -221,6 +269,12 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
       case 'plan':
         // Approving a plan unseen is not a decision to offer from a popover; review happens in the thread.
         return { kind, text: 'Plan ready for review', actions: () => 0 };
+      case 'reply':
+        return { kind, text: (thread.proposedReply?.text ?? 'A reply is staged for you').slice(0, 160), actions: () => 0 };
+      case 'decision': {
+        const decisions = thread.pendingDecisions ?? [];
+        return { kind, text: decisions.length > 1 ? `${decisions.length} decisions waiting: ${decisions[0].question}` : (decisions[0]?.question ?? 'A decision is waiting'), actions: () => 0 };
+      }
       default:
         return { kind, text: thread.lastError ?? 'The last run failed', actions: () => 0 };
     }
@@ -234,7 +288,7 @@ function refreshContent(): void {
   const derived = deriveChipState(liveChipFlags(deps.manager, spec.thread));
   if (!chipOpensPopover(derived.state)) { closePopover(false); return; }
   const items = buildItems(spec, deps, derived.kinds);
-  const signature = JSON.stringify([spec.key, spec.thread.id, items.map(i => [i.kind, i.text])]);
+  const signature = JSON.stringify([spec.key, spec.thread.id, items.map(i => [i.kind, i.text, i.key ?? ''])]);
   if (signature === active.signature) return;
   const hadFocus = pop.contains(pop.ownerDocument.activeElement);
   const scrollTop = pop.querySelector('.ct-orch-pop-items')?.scrollTop ?? 0;

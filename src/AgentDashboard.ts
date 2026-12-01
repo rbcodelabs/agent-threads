@@ -21,7 +21,7 @@ import { attachStackArchiveMenu, attachThreadArchiveMenu, type ArchiveMenuDeps }
 import { promptConfirm } from './confirmModal';
 import { splitOrchestrators, type OrchestratorContext } from './orchestratorThreads';
 import { orchestratorRowsToKeep } from './orchestratorChipModel';
-import { renderOrchestratorChip, liveChipState, type OrchestratorChipDeps } from './orchestratorChip';
+import { renderOrchestratorChip, liveChipState, sweepOrchestratorPopover, closeOrchestratorPopoverFor, type OrchestratorChipDeps } from './orchestratorChip';
 
 export const AGENT_VIEW_TYPE = 'claude-threads:agents';
 
@@ -100,6 +100,7 @@ export class AgentDashboard extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    closeOrchestratorPopoverFor('agents');
     this.unsubscribe?.();
     if (this.activityTimer) clearTimeout(this.activityTimer);
     if (this.timeInterval) clearInterval(this.timeInterval);
@@ -386,6 +387,7 @@ export class AgentDashboard extends ItemView {
       saveSettings: () => this.plugin.saveSettings(),
       hostExecAllowAlways: () => hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
       openThread: (id) => { void this.plugin.openThreadInChatView(id); },
+      viewId: 'agents',
     };
   }
 
@@ -415,7 +417,9 @@ export class AgentDashboard extends ItemView {
           )
         )
       : listable;
-    if (allThreads.length === 0 || (q && threads.length === 0)) {
+    // Project headers can carry an orchestrator-only project; otherwise an empty list (e.g. status-only with idle orchestrators) says so.
+    const headerChips = mode === 'status' || q ? 0 : orchestrators.byProject.size;
+    if (threads.length === 0 && headerChips === 0) {
       const emptyEl = this.listEl.createDiv('ct-agents-empty');
       if (q) {
         emptyEl.createDiv({ text: 'No threads match your search.' });
@@ -478,6 +482,7 @@ export class AgentDashboard extends ItemView {
       }
     }
 
+    sweepOrchestratorPopover();
     this.updateDisplayedThreadCount(threads.length);
   }
 

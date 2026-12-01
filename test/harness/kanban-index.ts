@@ -488,6 +488,15 @@ void view.onOpen();
   t.lastError = st.error;
   view.render();
 };
+// Leaves a project with only its orchestrator: moves its other threads to HipTrip.
+(window as any).__orphanProject = (projectId: string) => {
+  for (const t of manager.getThreads()) {
+    if (t.projectId === projectId && !kanbanFixtureProjects.some((p) => p.orchestratorThreadId === t.id)) t.projectId = 'proj-hiptrip';
+  }
+  view.render();
+};
+(window as any).__setAgentsGroupBy = (mode: string) => { (settings as any).agentsGroupBy = mode; view.render(); };
+(window as any).__needsYouToggle = () => (view as any).needsYouOnlyBtn?.click();
 (window as any).__renameProject = (projectId: string, name: string) => {
   const project = kanbanFixtureProjects.find((p) => p.id === projectId);
   if (project) { project.name = name; view.render(); }

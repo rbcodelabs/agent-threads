@@ -161,6 +161,32 @@ test.describe('orchestrator chip — Agents list', () => {
     await shot(page, 'e-popover-light.png');
   });
 
+  test('keyboard: Enter/Space on the chip never toggles the group; Enter on the header still does', async ({ page }) => {
+    await openList(page, 700, 700);
+    await setState(page, HIP, { plan: true });
+    const header = hipHeader(page);
+    await hipChip(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(header).not.toHaveClass(/is-collapsed/);
+    await page.keyboard.press('Escape');
+    await hipChip(page).focus();
+    await page.keyboard.press('Space');
+    await expect(header).not.toHaveClass(/is-collapsed/);
+    await page.keyboard.press('Escape');
+    await header.focus();
+    await page.keyboard.press('Enter');
+    await expect(header).toHaveClass(/is-collapsed/);
+  });
+
+  test('status-only grouping hides idle project orchestrators and keeps one that needs input', async ({ page }) => {
+    await openList(page, 700, 700);
+    await page.evaluate(() => (window as any).__setAgentsGroupBy('status'));
+    const row = page.locator('.ct-agents-row-title-text', { hasText: 'HipTrip Orchestrator' });
+    await expect(row).toHaveCount(0);
+    await setState(page, HIP, { plan: true });
+    await expect(row).toHaveCount(1);
+  });
+
   test('wide list shows the full label', async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 700 });
     await page.goto(`${url}?dashboard=1&orchprojects=1`);
@@ -219,6 +245,18 @@ test.describe('orchestrator chip — Agent Board', () => {
     });
     expect(m).toMatchObject({ inside: true, clipped: true, labelHidden: true, countShown: true, overflow: false });
     await shot(page, 'c-board-columns-200px-dark.png');
+  });
+
+  test('"Only needs you" keeps an orchestrator-only column whose chip needs input and never claims nothing needs you', async ({ page }) => {
+    await openBoard(page);
+    await page.evaluate(() => (window as any).__orphanProject('proj-threads'));
+    await page.evaluate(() => (window as any).__needsYouToggle());
+    const col = page.locator('.ct-kanban-project-col .ct-kanban-col-header[data-x], .ct-kanban-project-col .ct-kanban-col-header:has(.ct-orch-chip[data-orch-key="project:proj-threads"])');
+    await expect(col).toHaveCount(0); // idle and orchestrator-only: nothing to show
+    await setState(page, THREADS, { permission: true });
+    await expect(col).toHaveCount(1);
+    await expect(col.locator('.ct-orch-chip-needs')).toBeVisible();
+    await expect(page.getByText('Nothing needs you right now.')).toHaveCount(0);
   });
 
   test('Portfolio chip sits in the board toolbar', async ({ page }) => {

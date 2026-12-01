@@ -6,7 +6,7 @@
 import type { OrchestratorSplit } from './orchestratorThreads';
 
 export type ChipState = 'idle' | 'working' | 'needs' | 'failed';
-export type PendingKind = 'permission' | 'question' | 'plan' | 'failed';
+export type PendingKind = 'permission' | 'question' | 'plan' | 'reply' | 'decision' | 'failed';
 
 /** What the chip needs to know about its orchestrator thread (read live from the manager). */
 export interface ChipFlags {
@@ -15,6 +15,10 @@ export interface ChipFlags {
   hasPendingPermission: boolean;
   hasPendingQuestion: boolean;
   hasPendingPlan: boolean;
+  /** A reply an orchestrator staged for Rick (thread.proposedReply): part of the board's Needs-you lane. */
+  hasProposedReply?: boolean;
+  /** Orchestrator decisions waiting on Rick (thread.pendingDecisions). */
+  pendingDecisionCount?: number;
   lastError?: string;
 }
 
@@ -28,6 +32,9 @@ export function pendingKinds(flags: ChipFlags): PendingKind[] {
   if (flags.hasPendingPermission) kinds.push('permission');
   if (flags.hasPendingQuestion) kinds.push('question');
   if (flags.hasPendingPlan) kinds.push('plan');
+  // Same sources as threadNeedsInput (needsInput.ts): the board's Needs-you lane. A pending question is covered above.
+  if (flags.hasProposedReply) kinds.push('reply');
+  if ((flags.pendingDecisionCount ?? 0) > 0) kinds.push('decision');
   if (kinds.length === 0 && !flags.isRunning && !flags.hasActiveBackgroundTasks && flags.lastError) kinds.push('failed');
   return kinds;
 }
@@ -52,6 +59,8 @@ export const PENDING_KIND_LABEL: Record<PendingKind, string> = {
   permission: 'Permission',
   question: 'Question',
   plan: 'Plan',
+  reply: 'Proposed reply',
+  decision: 'Decision',
   failed: 'Failed',
 };
 

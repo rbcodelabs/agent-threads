@@ -19,6 +19,13 @@ describe('deriveChipState', () => {
     const r = deriveChipState({ ...base, isRunning: true, hasPendingPermission: true, hasPendingQuestion: true, hasPendingPlan: true });
     expect(r).toMatchObject({ state: 'needs', pendingCount: 3, kinds: ['permission', 'question', 'plan'] });
   });
+  it('a proposed reply, pending decisions or a restored question each need input (the board Needs-you sources)', () => {
+    expect(deriveChipState({ ...base, hasProposedReply: true })).toMatchObject({ state: 'needs', kinds: ['reply'] });
+    expect(deriveChipState({ ...base, pendingDecisionCount: 2 })).toMatchObject({ state: 'needs', kinds: ['decision'] });
+    expect(deriveChipState({ ...base, hasPendingQuestion: true })).toMatchObject({ state: 'needs', kinds: ['question'] });
+    expect(deriveChipState({ ...base, isRunning: true, hasProposedReply: true, lastError: 'x' }).state).toBe('needs');
+    expect(deriveChipState({ ...base, hasProposedReply: true, pendingDecisionCount: 1, hasPendingPlan: true }).pendingCount).toBe(3);
+  });
   it('is failed only when idle with a lastError', () => {
     expect(deriveChipState({ ...base, lastError: 'boom' })).toMatchObject({ state: 'failed', kinds: ['failed'] });
     expect(deriveChipState({ ...base, isRunning: true, lastError: 'old' }).state).toBe('working');
@@ -64,6 +71,9 @@ describe('splitOrchestrators and list fallback', () => {
     const split = splitOrchestrators(threads, ctx);
     const states: Record<string, ChipState> = { o1: 'needs', port: 'needs' };
     expect(orchestratorRowsToKeep(split, 'status', t => states[t.id]).map(t => t.id)).toEqual(['o1']);
+    // Orchestrators with staged replies / decisions stay in the list too: they derive `needs`.
+    const input = splitOrchestrators([{ id: 'o1', r: true }], ctx);
+    expect(orchestratorRowsToKeep(input, 'status', t => deriveChipState({ ...base, hasProposedReply: t.r }).state).map(t => t.id)).toEqual(['o1']);
     for (const s of ['idle', 'working'] as ChipState[]) expect(orchestratorRowsToKeep(split, 'status', () => s)).toEqual([]);
     expect(orchestratorRowsToKeep(split, 'status', () => 'failed').map(t => t.id)).toEqual(['o1']);
   });

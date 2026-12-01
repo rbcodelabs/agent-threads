@@ -7,26 +7,28 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 vi.mock('../../src/ClaudeSession', () => ({ formatToolName: (n: string) => n }));
 
-import { renderOrchestratorChip, resetOrchestratorChipForTests, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
+import { renderOrchestratorChip, resetOrchestratorChipForTests, sweepOrchestratorPopover, closeOrchestratorPopoverFor, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
 import type { Thread } from '../../src/types';
 
-interface FakeState { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean }
+interface FakeState { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean; promptId?: number }
 
 function setup(state: FakeState, thread: Partial<Thread> = {}) {
   const resolvePermission = vi.fn();
   const openThread = vi.fn();
+  const sendMessage = vi.fn();
+  const questionResolver = vi.fn(() => { state.question = false; });
   const manager = {
     isRunning: () => !!state.running,
     hasActiveBackgroundTasks: () => false,
     hasPendingPermission: () => !!state.permission,
     hasPendingQuestion: () => !!state.question,
     hasPendingPlan: () => !!state.plan,
-    getPendingPermission: () => (state.permission ? { toolName: 'Bash', detail: 'ls', promptId: 1 } : undefined),
+    getPendingPermission: () => (state.permission ? { toolName: 'Bash', detail: 'ls', promptId: state.promptId ?? 1 } : undefined),
     resolvePermission,
     getRemoteScope: () => undefined,
-    getPendingQuestionResolver: () => undefined,
+    getPendingQuestionResolver: () => (state.question ? questionResolver : undefined),
     setThreadPendingQuestions: vi.fn(),
-    sendMessage: vi.fn(),
+    sendMessage,
   } as unknown as ChipManager;
   const deps: OrchestratorChipDeps = {
     manager,
@@ -34,12 +36,13 @@ function setup(state: FakeState, thread: Partial<Thread> = {}) {
     saveSettings: async () => {},
     hostExecAllowAlways: () => false,
     openThread,
+    viewId: 'agents',
   };
   const host = document.createElement('div');
   document.body.appendChild(host);
   const spec = { key: 'project:p1', scope: 'Acme', thread: { id: 't1', updatedAt: Date.now(), ...thread } as Thread };
   const chip = renderOrchestratorChip(host, spec, deps);
-  return { host, chip, spec, deps, resolvePermission, openThread };
+  return { host, chip, spec, deps, resolvePermission, openThread, sendMessage, questionResolver, state };
 }
 
 beforeEach(() => {
@@ -127,14 +130,108 @@ describe('orchestrator chip', () => {
     expect(document.getElementById('ct-orch-pop')!.textContent).toContain('Beta');
   });
 
-  it('an open popover survives a re-render and re-binds to the new chip', () => {
-    const { host, chip, spec, deps } = setup({ plan: true });
+  it('an open popover survives a re-render, re-binds to the new chip and shows refreshed content', () => {
+    const { host, chip, spec, deps, state } = setup({ plan: true });
     chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    expect(pop.textContent).not.toContain('Permission');
+    state.permission = true;
     host.empty();
     const fresh = renderOrchestratorChip(host, spec, deps);
     expect(fresh.getAttribute('aria-expanded')).toBe('true');
+    expect(pop.textContent).toContain('Permission');
+    expect(pop.textContent).toContain('2 pending');
     fresh.click();
+    expect(pop.hidden).toBe(true);
+  });
+
+  it('does not rebind to a chip of another view', () => {
+    const { host, chip, spec, deps } = setup({ plan: true });
+    chip.click();
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    const otherChip = renderOrchestratorChip(other, spec, { ...deps, viewId: 'board' });
+    expect(otherChip.getAttribute('aria-expanded')).toBe('false');
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(host.isConnected).toBe(true);
+  });
+
+  it('closes when a render omits the chip (sweep) and when its view closes', async () => {
+    const a = setup({ plan: true });
+    a.chip.click();
+    a.host.empty();
+    sweepOrchestratorPopover();
+    await new Promise(r => setTimeout(r, 5));
     expect(document.getElementById('ct-orch-pop')!.hidden).toBe(true);
+    const b = setup({ plan: true });
+    b.chip.click();
+    closeOrchestratorPopoverFor('board');
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
+    closeOrchestratorPopoverFor('agents');
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(true);
+  });
+
+  it('a double click on Allow resolves once and a settled prompt is never answered', () => {
+    const { chip, resolvePermission, state } = setup({ permission: true });
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    const allow = pop.querySelector<HTMLElement>('.ct-permission-allow')!;
+    allow.click();
+    allow.click();
+    expect(resolvePermission).toHaveBeenCalledTimes(1);
+    // A different prompt is now pending: the old buttons must not answer it.
+    state.promptId = 2;
+    pop.querySelector<HTMLButtonElement>('.ct-permission-deny')!.disabled = false;
+    pop.querySelector<HTMLElement>('.ct-permission-deny')!.click();
+    expect(resolvePermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stale prompt rebuilds the popover (promptId is part of the refresh signature)', () => {
+    const { host, chip, spec, deps, state } = setup({ permission: true });
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    const before = pop.querySelector('.ct-permission-allow');
+    state.promptId = 2;
+    host.empty();
+    renderOrchestratorChip(host, spec, deps);
+    expect(pop.querySelector('.ct-permission-allow')).not.toBe(before);
+  });
+
+  const asked = { pendingQuestions: [{ question: 'Roll forward?', header: 'Q', multiSelect: false, options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] } as Partial<Thread>;
+
+  it('question quick action answers once and disables every option', () => {
+    const { chip, questionResolver } = setup({ question: true }, asked);
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    const [yes, no] = Array.from(pop.querySelectorAll<HTMLButtonElement>('.ct-orch-pop-items button'));
+    yes.click();
+    expect(questionResolver).toHaveBeenCalledWith({ 'Roll forward?': 'Yes' });
+    expect(no.disabled).toBe(true);
+    no.click();
+    expect(questionResolver).toHaveBeenCalledTimes(1);
+  });
+
+  it('a question settled before the click is not posted as a chat message', () => {
+    const { chip, questionResolver, sendMessage, state } = setup({ question: true }, asked);
+    chip.click();
+    const yes = document.getElementById('ct-orch-pop')!.querySelector<HTMLButtonElement>('.ct-orch-pop-items button')!;
+    state.question = false;
+    yes.click();
+    expect(questionResolver).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a proposed reply or decision makes the chip need input and only offers Open', () => {
+    const reply = setup({}, { proposedReply: { text: 'Ship it', generatedAt: 1 } } as Partial<Thread>);
+    expect(reply.chip.classList.contains('ct-orch-chip-needs')).toBe(true);
+    reply.chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    expect(pop.textContent).toContain('Ship it');
+    expect(Array.from(pop.querySelectorAll('li button')).map(b => b.textContent)).toEqual(['Open']);
+    resetOrchestratorChipForTests();
+    document.body.innerHTML = '';
+    const dec = setup({}, { pendingDecisions: [{ id: 'd', question: 'Pick one', header: 'H', options: [], multiSelect: false, allowOther: false, createdAt: 1, sourceThreadId: 's' }] } as Partial<Thread>);
+    expect(dec.chip.classList.contains('ct-orch-chip-needs')).toBe(true);
   });
 
   it('chip click does not bubble to a collapsible header', () => {
