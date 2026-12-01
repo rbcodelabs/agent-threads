@@ -59,3 +59,28 @@ export function orchestratorWarning(role: OrchestratorRole): string {
     ? `This is the ${role.projectName} Project Orchestrator. Deleting it stops automatic Project review until it is recreated.`
     : 'This is your Portfolio Orchestrator. Deleting it stops portfolio review until you run "Open Portfolio Orchestrator" again to create a new one.';
 }
+
+/** Threads split into the orchestrators that get a chip and the ordinary threads that stay listed. */
+export interface OrchestratorSplit<T> {
+  /** The Portfolio orchestrator, when it is among the input threads. */
+  portfolio?: T;
+  /** Project orchestrators keyed by Project id. */
+  byProject: Map<string, T>;
+  /** Everything else, input order kept. */
+  rest: T[];
+}
+
+/**
+ * Pulls orchestrator threads out of a thread list so project counts, "New"
+ * badges and status sections never see them; the views render them as chips.
+ */
+export function splitOrchestrators<T extends { id: string }>(threads: readonly T[], ctx: OrchestratorContext): OrchestratorSplit<T> {
+  const split: OrchestratorSplit<T> = { byProject: new Map(), rest: [] };
+  for (const thread of threads) {
+    const role = describeOrchestratorThread(thread.id, ctx);
+    if (!role) split.rest.push(thread);
+    else if (role.kind === 'portfolio') split.portfolio = thread;
+    else split.byProject.set(role.projectId, thread);
+  }
+  return split;
+}

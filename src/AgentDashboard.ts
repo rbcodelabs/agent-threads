@@ -19,6 +19,9 @@ import { parsePrUrlRepo } from './gitDiffUtils';
 import { filterArchivedThreads, groupDashboardThreads, normalizeAgentsGroupBy, toggleAgentsGrouping, type AgentsGroupBy, type AgentsGroupingDimension } from './dashboardProjectGroups';
 import { attachStackArchiveMenu, attachThreadArchiveMenu, type ArchiveMenuDeps } from './threadArchiveMenu';
 import { promptConfirm } from './confirmModal';
+import { splitOrchestrators, type OrchestratorContext } from './orchestratorThreads';
+import { orchestratorRowsToKeep } from './orchestratorChipModel';
+import { renderOrchestratorChip, liveChipState, type OrchestratorChipDeps } from './orchestratorChip';
 
 export const AGENT_VIEW_TYPE = 'claude-threads:agents';
 
@@ -34,6 +37,7 @@ export class AgentDashboard extends ItemView {
   private unsubscribe: (() => void) | null = null;
 
   private listEl!: HTMLElement;
+  private toolbarEl!: HTMLElement;
   private searchBarEl!: HTMLElement;
   private searchInputEl!: HTMLInputElement;
   private newThreadActionEl: HTMLElement | null = null;
@@ -134,6 +138,9 @@ export class AgentDashboard extends ItemView {
     this.searchInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.closeSearch();
     });
+
+    // Portfolio orchestrator chip (empty, and hidden by CSS, when there is none)
+    this.toolbarEl = root.createDiv('ct-agents-orch-toolbar');
 
     // Scrollable thread list
     this.listEl = root.createDiv('ct-agents-list');
@@ -368,16 +375,38 @@ export class AgentDashboard extends ItemView {
     }, 800);
   }
 
+  private orchestratorContext(): OrchestratorContext {
+    return { portfolioThreadId: this.plugin.settings.orchestratorThreadId, projects: this.manager.getProjects() };
+  }
+
+  private chipDeps(): OrchestratorChipDeps {
+    return {
+      manager: this.manager,
+      getSettings: () => this.plugin.settings,
+      saveSettings: () => this.plugin.saveSettings(),
+      hostExecAllowAlways: () => hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
+      openThread: (id) => { void this.plugin.openThreadInChatView(id); },
+    };
+  }
+
   render(): void {
     this.listEl.empty();
+    this.toolbarEl.empty();
     this.activityEls.clear();
     this.timeEls.clear();
     this.rowEls.clear();
 
     const q = this.searchQuery;
     const allThreads = this.manager.getThreads().filter(isDashboardThread);
+    // Orchestrators render as chips, not rows: out of counts, "New" and status sections.
+    // While searching they stay in the list so a search can still reach them.
+    const orchestrators = splitOrchestrators(allThreads, this.orchestratorContext());
+    const mode = this.currentGroupMode();
+    const listable = q
+      ? allThreads
+      : [...orchestrators.rest, ...orchestratorRowsToKeep(orchestrators, mode, t => liveChipState(this.manager, t))];
     const threads = q
-      ? allThreads.filter(t =>
+      ? listable.filter(t =>
           t.title.toLowerCase().includes(q) ||
           (t.summary ?? '').toLowerCase().includes(q) ||
           (t.recap ?? '').toLowerCase().includes(q) ||
@@ -385,8 +414,8 @@ export class AgentDashboard extends ItemView {
             `${agent.role ?? ''} ${agent.description} ${agent.currentActivity ?? ''}`.toLowerCase().includes(q)
           )
         )
-      : allThreads;
-    if (threads.length === 0) {
+      : listable;
+    if (allThreads.length === 0 || (q && threads.length === 0)) {
       const emptyEl = this.listEl.createDiv('ct-agents-empty');
       if (q) {
         emptyEl.createDiv({ text: 'No threads match your search.' });
@@ -396,7 +425,9 @@ export class AgentDashboard extends ItemView {
       }
     }
 
-    const mode = this.currentGroupMode();
+    if (orchestrators.portfolio) {
+      renderOrchestratorChip(this.toolbarEl, { key: 'portfolio', scope: 'Portfolio', fixedLabel: 'Portfolio', thread: orchestrators.portfolio }, this.chipDeps());
+    }
     const archived = this.plugin.settings.agentsShowArchived
       ? filterArchivedThreads(this.archivedThreads, new Set(allThreads.map(t => t.id)), q)
       : [];
@@ -422,6 +453,11 @@ export class AgentDashboard extends ItemView {
       for (const group of groupDashboardThreads(archived, thread => this.threadGroup(thread))) {
         if (!liveGroups.some(live => live.key === group.key)) projects.push({ ...group, threads: [] });
       }
+      // A project whose only live thread is its orchestrator still needs a header to carry the chip.
+      for (const [projectId] of orchestrators.byProject) {
+        const project = this.manager.getProject(projectId);
+        if (project && !projects.some(group => group.key === `project:${project.id}`)) projects.push({ key: `project:${project.id}`, label: project.name, threads: [] });
+      }
       projects.sort((a, b) => a.key === 'unassigned' ? 1 : b.key === 'unassigned' ? -1 : a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
       for (const project of projects) {
         const projectEl = this.listEl.createEl('section', { cls: 'ct-agents-project', attr: { 'aria-label': project.label } });
@@ -429,6 +465,10 @@ export class AgentDashboard extends ItemView {
         const icon = header.createSpan('ct-agents-project-icon');
         setIcon(icon, project.key === 'unassigned' ? 'folder-minus' : 'folder');
         header.createSpan({ cls: 'ct-agents-project-name', text: project.label });
+        const projectOrchestrator = project.key.startsWith('project:') ? orchestrators.byProject.get(project.key.slice('project:'.length)) : undefined;
+        if (projectOrchestrator) {
+          renderOrchestratorChip(header, { key: project.key, scope: project.label, thread: projectOrchestrator }, this.chipDeps());
+        }
         header.createSpan({ cls: 'ct-agents-project-count', text: String(project.threads.length) });
         const projectCollapsed = this.bindGroupToggle(header, `project:${project.key}`);
         if (projectCollapsed) continue;
