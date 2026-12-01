@@ -9,6 +9,8 @@ const fake = vi.hoisted(() => ({
   callbacks: undefined as SessionCallbacks | undefined,
   sessionsCreated: 0,
   closes: 0,
+  sendThrows: false,
+  startError: undefined as Error | undefined,
 }));
 
 vi.mock('../../src/HarnessFactory', () => ({
@@ -16,8 +18,14 @@ vi.mock('../../src/HarnessFactory', () => ({
     fake.sessionsCreated++;
     return {
       turnInFlight: false, cwd: undefined,
-      start: async (options: { callbacks: SessionCallbacks }) => { fake.callbacks = options.callbacks; },
-      send: (prompt: string, _images: unknown, uuid?: string) => { fake.sends.push({ prompt, uuid }); },
+      start: async (options: { callbacks: SessionCallbacks }) => {
+        fake.callbacks = options.callbacks;
+        if (fake.startError) options.callbacks.onError(fake.startError);
+      },
+      send: (prompt: string, _images: unknown, uuid?: string) => {
+        if (fake.sendThrows) throw new Error('[ClaudeThreads] ThreadSession.send() called before start() (or after close())');
+        fake.sends.push({ prompt, uuid });
+      },
       prepareForSend: async () => {}, setModel: async () => {}, setPermissionMode: async () => {},
       close: () => { fake.closes++; }, interrupt: async () => {}, getContextUsage: async () => null,
       getUsageSnapshot: async () => null,
@@ -36,7 +44,7 @@ function thread(): Thread {
 
 const EXPIRED = formatSignInExpiredMessage('Failed to authenticate: OAuth session expired and could not be refreshed');
 
-beforeEach(() => { fake.sends = []; fake.callbacks = undefined; fake.sessionsCreated = 0; fake.closes = 0; });
+beforeEach(() => { fake.sends = []; fake.callbacks = undefined; fake.sessionsCreated = 0; fake.closes = 0; fake.sendThrows = false; fake.startError = undefined; });
 
 describe('ThreadManager — expired Claude sign-in', () => {
   it('shows a transient reconnecting state on the silent retry, not an error', async () => {
@@ -109,6 +117,17 @@ describe('ThreadManager — expired Claude sign-in', () => {
     expect(fake.sends.map(s => s.prompt)).toEqual(['hello', 'hello']);
     expect(t.messages.filter(m => m.role === 'assistant')).toHaveLength(0);
     expect(t.messages.filter(m => m.role === 'user')).toHaveLength(1);
+  });
+
+  it('does not mask the real start failure with a "send() before start()" error', async () => {
+    const manager = new ThreadManager(DEFAULT_SETTINGS);
+    const t = thread();
+    manager.loadThreads([t]);
+    fake.sendThrows = true;
+    fake.startError = new Error('Failed to authenticate: OAuth session expired and could not be refreshed');
+    await expect(manager.sendMessage('t', 'go')).resolves.toBeUndefined();
+    expect(t.lastError).toBe(fake.startError.message);
+    expect(t.lastError).not.toMatch(/before start/);
   });
 
   it('retryAfterSignIn is a no-op when nothing is pending', async () => {

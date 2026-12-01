@@ -2515,6 +2515,15 @@ export class ThreadManager {
         session.send(effectivePrompt, images, commandUuid);
       } catch (retryError) {
         if (claimedHandoff) this.releaseHarnessHandoffClaim(threadId);
+        // start() reports its own failures (expired/blank sign-in, query init
+        // errors) through callbacks.onError and returns with no Query open, so
+        // this send() throw is only a symptom. The real error is already on
+        // the thread; rethrowing would show a second, misleading "send()
+        // called before start()" message on top of the sign-in card.
+        if (thread.status === 'error' && thread.lastError) {
+          console.warn('[ClaudeThreads] sendMessage: restart did not open a session; surfacing the original error:', thread.lastError);
+          return;
+        }
         throw retryError;
       }
     }
