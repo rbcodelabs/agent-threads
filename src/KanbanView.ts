@@ -130,7 +130,7 @@ export class KanbanView extends ItemView {
 
   private boardEl!: HTMLElement;
   /** Toolbar slot for the Portfolio orchestrator chip; refilled on every render. */
-  private portfolioChipSlot!: HTMLElement;
+  private portfolioChipSlot: HTMLElement | null = null;
   private dock: OrchestratorDock | null = null;
   private dockMode: DockMode = 'pill';
   private dockResizeObserver: ResizeObserver | null = null;
@@ -693,8 +693,8 @@ export class KanbanView extends ItemView {
     // Orchestrators are chips, not cards: the Portfolio chip sits in the toolbar and each Project
     // orchestrator on its column header. A search keeps them as cards so it can still find them.
     const orchestrators = splitOrchestrators(allThreads, { portfolioThreadId: this.plugin.settings.orchestratorThreadId, projects: this.manager.getProjects() });
-    this.portfolioChipSlot.empty();
-    if (orchestrators.portfolio) {
+    this.portfolioChipSlot?.empty();
+    if (this.portfolioChipSlot && orchestrators.portfolio) {
       renderOrchestratorChip(this.portfolioChipSlot, { key: 'portfolio', scope: 'Portfolio', fixedLabel: 'Portfolio', thread: orchestrators.portfolio }, this.chipDeps());
     }
     const chipsOnColumns = this.groupBy === 'project' && !q;
