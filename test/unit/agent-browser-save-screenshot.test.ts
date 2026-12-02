@@ -11,6 +11,7 @@ import { createFsSaveSink } from '../../src/agentBrowser/agentBrowserSaveSink';
 import type { AgentBrowserPool } from '../../src/agentBrowser/AgentBrowserPool';
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 255]);
+const JPEG = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70]);
 
 function setup(options: { bytesSink?: boolean; capture?: () => Promise<Uint8Array> } = {}) {
   const { bytesSink = true } = options;
@@ -41,10 +42,20 @@ describe('ThreadBrowser.screenshotAndSave', () => {
     expect(result.png).toBe(PNG);
   });
 
-  it('honours maxWidth', async () => {
-    const { browser, capture } = setup();
-    await browser.screenshotAndSave({ maxWidth: 640 });
-    expect(capture).toHaveBeenCalledWith(640);
+  it('honours maxWidth and defaults to jpeg format', async () => {
+    const { browser, capture } = setup({ capture: async () => JPEG });
+    const result = await browser.screenshotAndSave({ maxWidth: 640 });
+    expect(capture).toHaveBeenCalledWith(640, { format: 'jpeg' });
+    expect(result.path.endsWith('-screenshot.jpg')).toBe(true);
+    expect(result.mimeType).toBe('image/jpeg');
+  });
+
+  it('supports opt-in png format', async () => {
+    const { browser, capture } = setup({ capture: async () => PNG });
+    const result = await browser.screenshotAndSave({ maxWidth: 640, format: 'png' });
+    expect(capture).toHaveBeenCalledWith(640, { format: 'png' });
+    expect(result.path.endsWith('-screenshot.png')).toBe(true);
+    expect(result.mimeType).toBe('image/png');
   });
 
   it('sanitises the filename, forces a .png extension and stays inside the thread directory', async () => {

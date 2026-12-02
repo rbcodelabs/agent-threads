@@ -69,8 +69,12 @@ export interface WebviewLike extends HTMLElement {
   focus(): void;
 }
 
+export type ScreenshotFormat = 'jpeg' | 'png';
+export const DEFAULT_SCREENSHOT_JPEG_QUALITY = 80;
+
 export interface NativeImageLike {
   toPNG(): Uint8Array;
+  toJPEG?(quality: number): Uint8Array;
   resize(options: { width?: number; height?: number }): NativeImageLike;
   getSize(): { width: number; height: number };
 }
@@ -839,7 +843,10 @@ export class AgentBrowserGuest {
    * (behind the app, inert) for the duration, given a moment to actually draw,
    * and parked again in a `finally` so a failure cannot strand it in view.
    */
-  capture(maxWidth = GUEST_WIDTH, opts: { human?: boolean } = {}): Promise<Uint8Array> {
+  capture(
+    maxWidth = GUEST_WIDTH,
+    opts: { human?: boolean; format?: ScreenshotFormat; quality?: number } = {},
+  ): Promise<Uint8Array> {
     return this.enqueue(async () => {
       const el = this.requireElement();
       this.captureCount += 1;
@@ -861,6 +868,9 @@ export class AgentBrowserGuest {
             }),
         );
         const sized = maxWidth < GUEST_WIDTH ? image.resize({ width: maxWidth }) : image;
+        if (opts.format === 'jpeg' && typeof sized.toJPEG === 'function') {
+          return sized.toJPEG(opts.quality ?? DEFAULT_SCREENSHOT_JPEG_QUALITY);
+        }
         return sized.toPNG();
       } finally {
         this.captureSurface?.end();
