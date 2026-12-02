@@ -712,6 +712,10 @@ export default class ClaudeThreadsPlugin extends Plugin {
     );
     this.manager.startIdleReaper();
     this.register(() => this.manager?.stopIdleReaper());
+    // The orchestrator chip's popover lives on <body>; a reload must not leave the old generation's nodes behind.
+    // Unconditional on purpose: it is not part of the optional agent-browser feature.
+    removeStrayOrchestratorPopovers();
+    this.register(() => disposeOrchestratorChip());
     // Remote daemons: one client per configured daemon, tokens read from the keychain at each (re)connect.
     this.daemonRegistry = new DaemonRegistry({
       getDaemons: () => this.settings.remoteDaemons ?? [],
@@ -1733,9 +1737,6 @@ export default class ClaudeThreadsPlugin extends Plugin {
       // onunload() is not awaited and already sits behind an up-to-10s
       // gracefulShutdown wait. A guest must not survive that long past unload.
       this.register(() => this.agentBrowser?.destroy());
-      // The orchestrator chip's popover lives on <body>; a reload must not leave the old generation's nodes behind.
-      removeStrayOrchestratorPopovers();
-      this.register(() => disposeOrchestratorChip());
       // Pages saved by browser_save_page are scratch files in the OS temp dir.
       this.register(() => this.saveSinkModule().removeAllSavedPagesSync());
 
