@@ -211,7 +211,9 @@ export class ThreadBrowser {
    * through the guest like any screenshot, so it is refused while a person has
    * taken over, and nothing is written if it fails.
    */
-  async screenshotAndSave(options: { maxWidth?: number; filename?: string } = {}): Promise<{ png: Uint8Array; path: string; bytes: number }> {
+  async screenshotAndSave(
+    options: { maxWidth?: number; filename?: string; format?: 'jpeg' | 'png' } = {},
+  ): Promise<{ png: Uint8Array; mimeType: 'image/jpeg' | 'image/png'; path: string; bytes: number }> {
     const sink = this.saveSink;
     if (!sink || typeof sink.writeBytes !== 'function') {
       throw new AgentBrowserError({
@@ -220,17 +222,21 @@ export class ThreadBrowser {
         retryable: false,
       });
     }
-    const png = await this.screenshot(options.maxWidth);
+    const format = options.format ?? 'jpeg';
+    const data = await this.screenshot(options.maxWidth, format);
+    const isPng = format === 'png' || (data.length >= 4 && data[0] === 137 && data[1] === 80 && data[2] === 78 && data[3] === 71);
+    const ext = isPng ? 'png' : 'jpg';
+    const mimeType: 'image/jpeg' | 'image/png' = isPng ? 'image/png' : 'image/jpeg';
     const base = sanitizeSaveFilename(options.filename, 'screenshot').replace(/\.[^.]*$/, '') || 'screenshot';
-    const path = sink.resolvePath(this.threadId, this.uniqueSaveName(`${base}.png`));
+    const path = sink.resolvePath(this.threadId, this.uniqueSaveName(`${base}.${ext}`));
     try {
-      await sink.writeBytes(path, png);
+      await sink.writeBytes(path, data);
     } catch (error) {
       await sink.remove(path).catch(() => undefined);
       throw error;
     }
     await this.pruneSavedFiles(sink);
-    return { png, path, bytes: png.length };
+    return { png: data, mimeType, path, bytes: data.length };
   }
 
   /**
@@ -685,9 +691,9 @@ export class ThreadBrowser {
   }
 
   /** PNG bytes of the guest viewport. */
-  async screenshot(maxWidth?: number): Promise<Uint8Array> {
+  async screenshot(maxWidth?: number, format: 'jpeg' | 'png' = 'jpeg'): Promise<Uint8Array> {
     const guest = await this.guest();
-    return guest.capture(maxWidth);
+    return guest.capture(maxWidth, { format });
   }
 
   /** Close this thread's guest. Safe when none exists. */

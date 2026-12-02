@@ -257,16 +257,25 @@ describe('agent browser tool behaviour', () => {
     expect(result.content[0].data).toBe('iVBORw==');
   });
 
-  it('save: returns the inline image AND the saved path/size, passing maxWidth and filename through', async () => {
-    const screenshotAndSave = vi.fn().mockResolvedValue({ png: new Uint8Array([137, 80, 78, 71]), path: '/tmp/geode-browser/t1/1-shot.png', bytes: 4 });
+  it('save: returns the inline image AND the saved path/size, passing maxWidth, filename, and format through', async () => {
+    const screenshotAndSave = vi.fn().mockResolvedValue({ png: new Uint8Array([255, 216, 255, 224]), mimeType: 'image/jpeg', path: '/tmp/geode-browser/t1/1-shot.jpg', bytes: 4 });
     const screenshot = vi.fn();
     const server = createObsidianMcpServer(makeApp(), { browser: fakeBrowser({ screenshotAndSave, screenshot } as never) }) as unknown as CapturedServer;
     const result = await getTool(server, 'browser_screenshot')._handler({ save: true, maxWidth: 640, filename: 'x' });
-    expect(screenshotAndSave).toHaveBeenCalledWith({ maxWidth: 640, filename: 'x' });
+    expect(screenshotAndSave).toHaveBeenCalledWith({ maxWidth: 640, filename: 'x', format: 'jpeg' });
     expect(screenshot).not.toHaveBeenCalled();
     expect(result.content[0].type).toBe('image');
+    expect(result.content[0].mimeType).toBe('image/jpeg');
+    expect(JSON.parse(result.content[1].text ?? '{}')).toEqual({ success: true, path: '/tmp/geode-browser/t1/1-shot.jpg', bytes: 4 });
+  });
+
+  it('supports opt-in png format on browser_screenshot', async () => {
+    const screenshot = vi.fn().mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
+    const server = createObsidianMcpServer(makeApp(), { browser: fakeBrowser({ screenshot } as never) }) as unknown as CapturedServer;
+    const result = await getTool(server, 'browser_screenshot')._handler({ format: 'png', maxWidth: 800 });
+    expect(screenshot).toHaveBeenCalledWith(800, 'png');
+    expect(result.content[0].mimeType).toBe('image/png');
     expect(result.content[0].data).toBe('iVBORw==');
-    expect(JSON.parse(result.content[1].text ?? '{}')).toEqual({ success: true, path: '/tmp/geode-browser/t1/1-shot.png', bytes: 4 });
   });
 
   it('save: a failure is a value (isError), with no image', async () => {
