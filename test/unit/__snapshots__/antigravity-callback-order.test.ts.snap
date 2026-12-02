@@ -4,7 +4,6 @@ exports[`AntigravitySession callback order (characterization) > 1.5.8 post-ACP w
 [
   "toolUse sub-call-1 Agent",
   "toolResult sub-call-1 success",
-  "taskStarted child-sub-1",
   "message "" [sub-call-1]",
   "token "Waiting on Auth Researcher."",
   "usage",

@@ -108,7 +108,10 @@ describe('AntigravitySession callback order (characterization)', () => {
       { step_index: 7, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: 'Auth fix complete.' },
     ]);
     await vi.waitFor(() => expect(h.doneCount()).toBe(1), { timeout: 10_000 });
-    expect(h.log).toMatchSnapshot();
+    // The brain poll that registers the first child races stdout delivery of the first turn, so only its presence
+    // (not its position relative to the ACP turn's own events) is pinned.
+    expect(h.log).toContain('taskStarted child-sub-1');
+    expect(h.log.filter((line) => line !== 'taskStarted child-sub-1')).toMatchSnapshot();
   });
 
   it('1.5.11 out-of-turn wakeup', async () => {
