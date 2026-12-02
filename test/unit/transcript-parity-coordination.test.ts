@@ -81,7 +81,8 @@ describe('projector vs Geode on a real coordination-enabled daemon journal', () 
     }
     // eslint-disable-next-line no-console
     console.log(`[coordination] ${comparable.length} real journal events compared, non-id discrepancies: ${JSON.stringify(nonId(diffs))}`);
-    expect(nonId(diffs)).toEqual([]);
+    // Show the first real discrepancies in the failure message itself (this runs on a queue worker too).
+    expect(diffs.filter((d) => d.category !== 'identity').slice(0, 5).map((d) => `${d.seq} ${d.event} ${d.field} oracle=${JSON.stringify(d.oracle)} projected=${JSON.stringify(d.projected)}`)).toEqual([]);
 
     // The ids are the daemon's: user rows carry the send key, the others are the stamped UUIDs.
     const t = projectTranscript(entries, { createdAt });
