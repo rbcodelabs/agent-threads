@@ -7,13 +7,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { updateConfigFile } from '../../daemon/config';
 import { applyEntry, initialProjection, projectTranscript, type TranscriptEntry } from '../../src/protocol/transcript';
-import { SPEC, TestClient, sleep, startTestDaemon, type TestDaemon } from '../helpers/daemonTestClient';
+import type { TestDaemon } from '../helpers/daemonTestClient';
 import { diffStep, type Discrepancy } from '../helpers/transcriptDiff';
 import { installThreadSessionMock, makeOracle, type Oracle } from '../helpers/transcriptOracle';
 
 installThreadSessionMock();
+// The daemon pulls in the real ThreadSession through its Claude driver. Import it only AFTER the mock is installed, or the oracle's
+// ThreadManager would be handed the real session (and try to start a Claude binary).
+const { updateConfigFile } = await import('../../daemon/config');
+const { SPEC, TestClient, sleep, startTestDaemon } = await import('../helpers/daemonTestClient');
 
 let oracle: Oracle | null = null;
 const cleanups: Array<() => Promise<void> | void> = [];
