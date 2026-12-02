@@ -994,6 +994,17 @@
   line-height: 1.55;
 }
 
+/* Links in user bubbles: default link color is the accent, which is the bubble
+   background, so URLs vanish. Inherit the on-accent text color and underline. */
+.ct-message-user .ct-message-content a,
+.ct-message-user .ct-message-content a:hover,
+.ct-message-user .ct-message-content .external-link {
+  color: var(--text-on-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
 .ct-message-assistant .ct-message-content {
   max-width: 100%;
   overflow-x: auto;
