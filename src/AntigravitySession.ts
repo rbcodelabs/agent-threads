@@ -31,6 +31,11 @@
  *   signal a resume failed; the thread's transcript is then prepended to the first prompt (`resumeFallbackHistory`).
  * - Mode/model switching: `session/set_mode {modeId}` and `session/set_model {modelId}` (recorded).
  *
+ * Structure: the generic ACP plumbing (handshake, session/new+load, replay swallow, mode/model, relaunch on launch-arg
+ * change, turns, tool segmentation, permissions, elicitation, usage) lives in `AcpSession`; the agy-specific mapping is
+ * `ANTIGRAVITY_PROFILE` below; the brain-transcript subagent/wakeup/out-of-turn machinery is `AntigravitySession`'s
+ * overrides of the base hooks.
+ *
  * Desktop only: the child process and filesystem brain reader are loaded lazily, so importing this module is inert on
  * mobile.
  */
@@ -39,17 +44,13 @@ import { ACP_EDIT_KINDS, acpDiffDetail, acpEditedPaths, firstSummaryLine, type A
 import { acpMcpServers } from './acpMcp';
 import { resolveAcpPermission } from './acpPermissions';
 import { acpContextUsage, acpTurnTokens } from './acpUsage';
-import type { AgentHarness, AskQuestion, ImageAttachment, ToolCallRecord } from './types';
+import type { AgentHarness, AskQuestion, ToolCallRecord } from './types';
 import { isEditDenied, isShellDenied } from './toolRestrictions';
 import { AcpSession, type AcpInboundKind, type AcpTurnResetReason } from './AcpSession';
 import type { SessionCallbacks } from './ClaudeSession';
-import type {
-  HarnessContextUsage,
-  HarnessPermissionMode,
-  HarnessSessionOptions,
-} from './HarnessSession';
+import type { HarnessPermissionMode } from './HarnessSession';
 import type { AcpClient, AcpClientOptions, AcpLauncher } from './AcpClient';
-import { OPENCODE_HOST_TOOLS_SERVER, OpenCodeHostToolsBridge } from './OpenCodeHostTools';
+import { OPENCODE_HOST_TOOLS_SERVER } from './OpenCodeHostTools';
 import { ANTIGRAVITY_EXECUTION_NOTE, ANTIGRAVITY_MCP_FALLBACK_NOTE, CALL_MCP_TOOL_NAME } from './antigravityMcpFallback';
 import {
   BrainTranscriptReader,
@@ -300,11 +301,6 @@ export const antigravityContextUsage = acpContextUsage;
 
 /** The `usage` object that ends a `session/prompt`. */
 export const antigravityTurnTokens = acpTurnTokens;
-
-/** Streaming chunks are covered by the finished message; logging each would bloat the raw log. */
-const UNLOGGED_UPDATES = new Set(['agent_message_chunk', 'agent_thought_chunk', 'usage_update', 'user_message_chunk', 'available_commands_update']);
-/** Updates that are part of the conversation history replayed by `session/load`. */
-const HISTORY_UPDATES = new Set(['user_message_chunk', 'agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update']);
 
 export interface AntigravityElicitationOption {
   constValue: string;
