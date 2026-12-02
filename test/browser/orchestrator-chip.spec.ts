@@ -220,7 +220,7 @@ test.describe('orchestrator chip — Agents list', () => {
     await hipChip(page).click();
     const pop = page.locator('.ct-orch-pop');
     await expect(pop).toHaveAttribute('aria-labelledby', /.+/);
-    await expect(pop.getByRole('dialog', { name: LONG_NAME })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: LONG_NAME })).toBeVisible();
     await expect(page.locator('.ct-orch-scrim')).toBeHidden();
     await page.setViewportSize({ width: 400, height: 700 });
     await expect(page.locator('.ct-orch-scrim')).toBeVisible();

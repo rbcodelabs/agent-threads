@@ -106,6 +106,7 @@ test('window resize while open: popover re-clamps; crossing the 480px breakpoint
   await openPage(page, { width: 400, height: 760, query: 'orchprojects=1&orch=idle&narrow=1', board: 'project' });
   await setState(page, HIP, { perm: 1, question: true });
   const bc = page.locator('.ct-kanban-col-header .ct-orch-chip[data-orch-key="project:proj-hiptrip"]');
+  await page.waitForTimeout(150); // let the state render settle: a chip rebuilt mid-action is "not stable" for Playwright
   await bc.scrollIntoViewIfNeeded(); await bc.click();
   await expect(page.locator('.ct-orch-scrim')).toBeVisible();
   await page.setViewportSize({ width: 1100, height: 760 }); await page.waitForTimeout(150);

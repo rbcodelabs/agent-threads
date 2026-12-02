@@ -221,10 +221,13 @@ test.describe('quick actions', () => {
     const allow = page.locator(`${POP} button`, { hasText: /^Allow/ });
     await allow.click();
     await page.waitForTimeout(120); // popover has been rebuilt for prompt #2 by now (real worker timing: render lands between the two clicks)
-    await page.locator(`${POP} button`, { hasText: /^Allow/ }).click({ timeout: 2000 }).catch(() => {});
+    // A user's click at this moment: Playwright's click() would wait for the button to become enabled (and so click only once the settle window is over), so fire the click directly.
+    await page.locator(`${POP} button`, { hasText: /^Allow/ }).evaluate((b) => (b as HTMLButtonElement).click());
     const res = await page.evaluate(() => (window as any).__resolutions);
     console.log('slow double-click Allow, 2 queued prompts => resolutions:', res.length);
     expect(res, 'second click approved a different, just-appeared prompt').toHaveLength(1);
+    // Once the user could have read prompt #2, it is answerable.
+    await expect(page.locator(`${POP} button`, { hasText: /^Allow/ })).toBeEnabled({ timeout: 3000 });
   });
   test('stale click: card built for prompt #1, prompt #2 already pending => does nothing, refreshes', async ({ page }) => {
     await openPage(page);

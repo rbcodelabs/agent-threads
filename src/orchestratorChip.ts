@@ -393,6 +393,8 @@ function installListeners(doc: Document): void {
   const view = doc.defaultView;
   const onClick = (e: Event) => {
     if (!active || !pop) return;
+    // The click that completes a mouse press which already toggled the popover may land on whatever replaced the chip: not an outside click.
+    if (Date.now() < suppressClickUntil) return;
     const target = e.target as Node;
     if (pop.contains(target) || active.chip.contains(target)) return;
     closePopover(false);
