@@ -92,7 +92,9 @@ test('rapid open/close x40 leaves exactly one popover, consistent aria-expanded,
 test('window resize while open: popover re-clamps; crossing the 480px breakpoint toggles sheet + scrim consistently', async ({ page }) => {
   await openPage(page, { width: 1100, height: 760 });
   await setState(page, HIP, { perm: 1, question: true, plan: true });
+  await page.waitForTimeout(150); // let the state render settle before pressing the chip
   await boardChip(page, 'project:proj-hiptrip').click();
+  await expect(page.locator(POP)).toBeVisible();
   for (const w of [900, 700, 600]) { await page.setViewportSize({ width: w, height: 760 }); await page.waitForTimeout(80); const b = (await page.locator(POP).boundingBox())!; expect(b.x + b.width, `w=${w}`).toBeLessThanOrEqual(w + 0.5); expect(b.x).toBeGreaterThanOrEqual(-0.5); }
   // desktop -> mobile while open
   await page.setViewportSize({ width: 400, height: 760 }); await page.waitForTimeout(150);
