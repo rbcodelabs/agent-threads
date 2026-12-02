@@ -401,14 +401,12 @@ test.describe('orchestrator chip — Agent Board swimlanes', () => {
     await expect(chip).toBeVisible();
     await chip.click();
     await expect(page.locator('.ct-orch-pop')).toBeVisible();
-    const contrast = await chip.evaluate((el) => {
-      const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-      const lum = ([r, g, b]: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-      const cs = getComputedStyle(el);
-      const l1 = lum(parse(cs.color)); const l2 = lum(parse(getComputedStyle(document.body).backgroundColor));
-      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    // Chip and popover reuse the shared .ct-orch-chip tone rules (contrast is asserted by the Agents list light-theme test); here the lane header must keep its layout in light.
+    const m = await laneHeader(page, 'project:proj-threads').evaluate((h) => {
+      const hb = h.getBoundingClientRect(); const cb = h.querySelector('.ct-orch-chip')!.getBoundingClientRect();
+      return { inside: cb.left >= hb.left && cb.right <= hb.right + 0.5, overflow: h.scrollWidth > h.clientWidth };
     });
-    expect(contrast).toBeGreaterThanOrEqual(3);
+    expect(m).toEqual({ inside: true, overflow: false });
     await shot(page, 'e-swimlane-popover-light.png');
   });
 });
