@@ -423,6 +423,16 @@ const view = dashboardMode
 container.appendChild(view.containerEl);
 void view.onOpen();
 
+// ?both=1 (QA, test/qa): mount the Agents list NEXT TO the board on the same manager, so one state event can be observed in both views.
+if (new URLSearchParams(window.location.search).has('both') && !dashboardMode) {
+  const list = new AgentDashboard(mockLeaf as any, mockPlugin as any);
+  container.style.flexDirection = 'row';
+  list.containerEl.style.cssText = 'flex:none;width:340px;border-right:1px solid #333;';
+  container.insertBefore(list.containerEl, container.firstChild);
+  void list.onOpen();
+  (window as any).__list = list;
+}
+
 // Expose for Playwright
 (window as any).__kanban = view;
 (window as any).__dashboard = view;
@@ -475,6 +485,31 @@ void view.onOpen();
 (window as any).__setOrchestrator = (threadId: string | undefined) => {
   settings.orchestratorThreadId = threadId;
   view.render();
+};
+
+// Drives a Project orchestrator chip state (needs ?orchprojects=1): `__setOrchState('k-orch-hiptrip', { running, permission, question, plan, error })`.
+(window as any).__setOrchState = (threadId: string, st: { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean; error?: string }) => {
+  const t = manager.getThread(threadId) as unknown as { pendingQuestions?: unknown; pendingPlan?: string; lastError?: string };
+  if (st.running) m.sessions.set(threadId, { turnInFlight: true }); else m.sessions.delete(threadId);
+  if (st.permission) m.pendingPermissions.set(threadId, { toolName: 'Bash', detail: JSON.stringify({ command: 'npm run deploy -- --env=production' }), promptId: ++harnessPromptSeq });
+  else m.pendingPermissions.delete(threadId);
+  t.pendingQuestions = st.question ? [{ question: 'Should I roll the release forward to all regions?', header: 'Question', multiSelect: false, options: [{ label: 'Yes', description: 'Go' }, { label: 'No', description: 'Hold' }] }] : undefined;
+  t.pendingPlan = st.plan ? 'Approve the rollout plan' : undefined;
+  t.lastError = st.error;
+  view.render();
+};
+// Leaves a project with only its orchestrator: moves its other threads to HipTrip.
+(window as any).__orphanProject = (projectId: string) => {
+  for (const t of manager.getThreads()) {
+    if (t.projectId === projectId && !kanbanFixtureProjects.some((p) => p.orchestratorThreadId === t.id)) t.projectId = 'proj-hiptrip';
+  }
+  view.render();
+};
+(window as any).__setAgentsGroupBy = (mode: string) => { (settings as any).agentsGroupBy = mode; view.render(); };
+(window as any).__needsYouToggle = () => (view as any).needsYouOnlyBtn?.click();
+(window as any).__renameProject = (projectId: string, name: string) => {
+  const project = kanbanFixtureProjects.find((p) => p.id === projectId);
+  if (project) { project.name = name; view.render(); }
 };
 
 // ── fix/scheduled-wakeup-visibility regression helpers ──────────────────────

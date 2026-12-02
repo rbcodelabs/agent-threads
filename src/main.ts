@@ -1,4 +1,5 @@
 import type { AgentHarness, RemoteDaemonConfig, StorageAllocationOptions } from './types';
+import { disposeOrchestratorChip, removeStrayOrchestratorPopovers } from './orchestratorChip';
 import { resolveManagedClonePaths, skillSourcesForPersistence } from './skillSourcePersistence';
 import { saveThenAck } from './remote/persistAck';
 import { DaemonMcpStatusStore } from './mcpStatus';
@@ -715,6 +716,10 @@ export default class ClaudeThreadsPlugin extends Plugin {
     );
     this.manager.startIdleReaper();
     this.register(() => this.manager?.stopIdleReaper());
+    // The orchestrator chip's popover lives on <body>; a reload must not leave the old generation's nodes behind.
+    // Unconditional on purpose: it is not part of the optional agent-browser feature.
+    removeStrayOrchestratorPopovers();
+    this.register(() => disposeOrchestratorChip());
     // Remote daemons: one client per configured daemon, tokens read from the keychain at each (re)connect.
     this.daemonRegistry = new DaemonRegistry({
       getDaemons: () => this.settings.remoteDaemons ?? [],

@@ -17,6 +17,9 @@ import { decisionToQuestion } from './decisions';
 import { formatToolName } from './ClaudeSession';
 import { appendPermissionButtons, summarizePermissionDetail } from './permissionCard';
 import { hostExecState } from './managedPolicy';
+import { splitOrchestrators } from './orchestratorThreads';
+import { renderOrchestratorChip, liveChipState, sweepOrchestratorPopover, closeOrchestratorPopoverFor, type OrchestratorChipDeps } from './orchestratorChip';
+import { chipOpensPopover } from './orchestratorChipModel';
 import type { Rect } from './dockCardScroll';
 import { scrollCardIntoClearView } from './dockCardScrollDom';
 import { relativeTime, buildCwdLabel, isAwsSsoError, formatWakeupCountdown } from './dashboardUtils';
@@ -127,6 +130,8 @@ export class KanbanView extends ItemView {
   private inboxDrafts = new Map<string, QuestionDraft>();
 
   private boardEl!: HTMLElement;
+  /** Toolbar slot for the Portfolio orchestrator chip; refilled on every render. */
+  private portfolioChipSlot: HTMLElement | null = null;
   private dock: OrchestratorDock | null = null;
   private dockMode: DockMode = 'pill';
   private dockResizeObserver: ResizeObserver | null = null;
@@ -228,6 +233,7 @@ export class KanbanView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    closeOrchestratorPopoverFor('board');
     this.unsubscribe?.();
     this.dockResizeObserver?.disconnect();
     this.dockResizeObserver = null;
@@ -326,6 +332,7 @@ export class KanbanView extends ItemView {
     // Meta strip: Ask-the-orchestrator dock (left, mounted below) + New thread / group-by / search (right)
     const metaRow = dispatchWrapper.createDiv('ct-agents-panel-meta');
     const metaActions = metaRow.createDiv('ct-agents-panel-actions');
+    this.portfolioChipSlot = metaActions.createDiv('ct-kanban-orch-chip-slot');
 
     // The dispatch composer lives in the conversation panel now; this just opens it.
     const newThreadBtn = metaActions.createEl('button', {
@@ -644,6 +651,17 @@ export class KanbanView extends ItemView {
     this.render();
   }
 
+  private chipDeps(): OrchestratorChipDeps {
+    return {
+      manager: this.manager,
+      getSettings: () => this.plugin.settings,
+      saveSettings: () => this.plugin.saveSettings(),
+      hostExecAllowAlways: () => hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
+      openThread: (id) => { void this.plugin.openThreadInChatView(id); },
+      viewId: 'board',
+    };
+  }
+
   render(): void {
     // Telemetry: a full board rebuild. Paired with rendersScheduled, this
     // quantifies how effectively scheduleRender() coalesces event bursts (and
@@ -673,9 +691,27 @@ export class KanbanView extends ItemView {
           (t.recap ?? '').toLowerCase().includes(q)
         )
       : allThreads;
-    const threads = this.needsYouOnly ? searched.filter(t => this.matchesNeedsYouFilter(t)) : searched;
+    let threads = this.needsYouOnly ? searched.filter(t => this.matchesNeedsYouFilter(t)) : searched;
 
-    if (threads.length === 0) {
+    // Orchestrators are chips, not cards: the Portfolio chip sits in the toolbar and each Project
+    // orchestrator on its column header. A search keeps them as cards so it can still find them.
+    const orchestrators = splitOrchestrators(allThreads, { portfolioThreadId: this.plugin.settings.orchestratorThreadId, projects: this.manager.getProjects() });
+    this.portfolioChipSlot?.empty();
+    if (this.portfolioChipSlot && orchestrators.portfolio) {
+      renderOrchestratorChip(this.portfolioChipSlot, { key: 'portfolio', scope: 'Portfolio', fixedLabel: 'Portfolio', thread: orchestrators.portfolio }, this.chipDeps());
+    }
+    const chipsOnColumns = this.groupBy === 'project' && !q;
+    if (!q) {
+      // The Portfolio orchestrator is a chip in every grouping; Project orchestrators only where columns can carry them.
+      const ids = new Set([orchestrators.portfolio?.id, ...(chipsOnColumns ? Array.from(orchestrators.byProject.values(), t => t.id) : [])]);
+      threads = threads.filter(t => !ids.has(t.id));
+    }
+    // "Only needs you": an orchestrator-only column survives while its chip needs input or failed, so a pending prompt is never hidden.
+    const columnChips = !chipsOnColumns ? new Map<string, Thread>()
+      : this.needsYouOnly ? new Map(Array.from(orchestrators.byProject).filter(([, t]) => chipOpensPopover(liveChipState(this.manager, t))))
+      : orchestrators.byProject;
+
+    if (threads.length === 0 && columnChips.size === 0) {
       const emptyEl = this.boardEl.createDiv('ct-agents-empty');
       if (this.needsYouOnly) {
         emptyEl.createDiv({ text: 'Nothing needs you right now.' });
@@ -686,13 +722,14 @@ export class KanbanView extends ItemView {
         emptyEl.createDiv({ cls: 'ct-agents-empty-sub', text: 'Use New thread to start a task.' });
       }
       this.dock?.refresh();
+      sweepOrchestratorPopover();
       return;
     }
 
     if (this.groupBy === 'folder') {
       this.renderFolderBoard(threads);
     } else if (this.groupBy === 'project') {
-      this.renderProjectColumnsBoard(threads);
+      this.renderProjectColumnsBoard(threads, orchestrators.byProject, chipsOnColumns, columnChips);
     } else if (this.groupBy === 'gallery') {
       this.renderGalleryBoard(threads);
     } else {
@@ -700,6 +737,7 @@ export class KanbanView extends ItemView {
     }
 
     this.dock?.refresh();
+    sweepOrchestratorPopover();
     this.reapplyCardFocus();
 
     this.restoreScrollState(scrollState);
@@ -1074,7 +1112,7 @@ export class KanbanView extends ItemView {
    * a single scrolling body (see renderProjectColumn()/sectionsForColumn()),
    * matching the Agent Dashboard sidebar's grouping.
    */
-  private renderProjectColumnsBoard(threads: Thread[]): void {
+  private renderProjectColumnsBoard(threads: Thread[], orchestrators: ReadonlyMap<string, Thread>, showChips: boolean, columnChips: ReadonlyMap<string, Thread>): void {
     const board = this.boardEl.createDiv('ct-kanban-board');
     board.dataset.scrollKey = '__board__';
 
@@ -1086,9 +1124,18 @@ export class KanbanView extends ItemView {
       else groups.set(group.key, { ...group, threads: [t] });
     }
 
+    // A project whose only thread is its orchestrator still needs a column to carry the chip.
+    if (showChips) {
+      for (const [projectId] of columnChips) {
+        const project = this.manager.getProject(projectId);
+        if (project && !groups.has(`project:${project.id}`)) groups.set(`project:${project.id}`, { key: `project:${project.id}`, label: project.name, threads: [] });
+      }
+    }
+
     const columns = this.sortGroupEntries(Array.from(groups.values()));
     for (const { key, label, threads: colThreads } of columns) {
-      this.renderProjectColumn(board, key, label, colThreads);
+      const orchestrator = showChips && key.startsWith('project:') ? orchestrators.get(key.slice('project:'.length)) : undefined;
+      this.renderProjectColumn(board, key, label, colThreads, orchestrator);
     }
   }
 
@@ -1097,12 +1144,15 @@ export class KanbanView extends ItemView {
    * renderColumn()'s header) plus a body containing one subsection per
    * non-empty status bucket from sectionsForColumn().
    */
-  private renderProjectColumn(board: HTMLElement, groupKey: string, label: string, threads: Thread[]): void {
+  private renderProjectColumn(board: HTMLElement, groupKey: string, label: string, threads: Thread[], orchestrator?: Thread): void {
     const col = board.createDiv('ct-kanban-col ct-kanban-project-col');
 
     const header = col.createDiv('ct-kanban-col-header');
     const headerLeft = header.createDiv('ct-kanban-col-header-left');
     headerLeft.createSpan({ cls: 'ct-kanban-col-label', text: label });
+    if (orchestrator) {
+      renderOrchestratorChip(headerLeft, { key: groupKey, scope: label, thread: orchestrator }, this.chipDeps());
+    }
     header.createSpan({ cls: 'ct-kanban-col-count', text: String(threads.length) });
 
     const body = col.createDiv('ct-kanban-col-body');
@@ -2124,7 +2174,11 @@ export class KanbanView extends ItemView {
       event.type === 'permission_request' ||
       event.type === 'permission_resolved' ||
       event.type === 'question_ready' ||
-      event.type === 'pending_question_changed'
+      event.type === 'pending_question_changed' ||
+      // Plan state feeds the orchestrator chip (and the Awaiting bucket); AgentDashboard re-renders on the same events.
+      event.type === 'pending_plan_changed' ||
+      event.type === 'plan_ready' ||
+      event.type === 'plan_transition_error'
     ) {
       this.scheduleRender();
       return;
