@@ -1427,7 +1427,7 @@ export class ThreadsView extends ItemView {
       composer.setValue('');
       composer.clearAttachments();
       this.newConvProjectId = '';
-      composer.resetRunOn();
+      composer.resetRunOn?.();
     }
     if (opts.projectId !== undefined) {
       this.newConvProjectId = this.manager.getProject(opts.projectId) ? opts.projectId : '';
@@ -1578,7 +1578,7 @@ export class ThreadsView extends ItemView {
     const project = this.manager.getProject(this.newConvProjectId);
     const name = project?.name ?? 'No project';
     this.newConvInput.setContext(name, `Project: ${name}. Click to change.`);
-    this.newConvInput.refreshRunOnCwd();
+    this.newConvInput.refreshRunOnCwd?.();
   }
 
   private openNewConversationProjectPicker(event: MouseEvent): void {
