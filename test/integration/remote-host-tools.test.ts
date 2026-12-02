@@ -4,7 +4,11 @@
  * RemoteHostTools. Covers: the call executing in the plugin handler and the answer returning, approval
  * gating, a call outside the manifest, caps, detach/reconnect, and the unavailable notice.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import WebSocket from 'ws';
+import { updateConfigFile } from '../../daemon/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionCallbacks } from '../../src/ClaudeSession';
 import type { HarnessDynamicTool, HarnessSessionOptions } from '../../src/HarnessSession';
@@ -277,6 +281,30 @@ describe('host tools: plugin executes what the daemon proxies', () => {
     expect(notices[0]).toContain('claude_threads/vault_search');
     expect(notices[0]).toContain('Geode');
     expect(r.messages).toHaveLength(0);
+    s2.close();
+  });
+
+  it('with the coordination plane on, the daemon-journaled notice is the only notice (no second one from the client)', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'agent-threads-coord-notice-'));
+    updateConfigFile(dataDir, { coordination: { enabled: true } });
+    const td = await daemon({ hostToolGraceMs: 150, dataDir });
+    cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }));
+    const { r, session, notices } = make(td, 'h8c', [dyn('vault_search', false, async () => ({ success: true, text: 'x' }))]);
+    await session.start(options(r));
+    session.send('/mcp delay=100 claude_threads vault_search {}', undefined, 'u1');
+    await until(() => session.turnInFlight, 'turn start');
+    session.detach();
+    await new Promise((res) => setTimeout(res, 600));
+    const t2 = { ...thread('h8c'), remote: { ...thread('h8c').remote!, turnPending: true, lastSeq: 0 } } as Thread;
+    const s2 = new RemoteHarnessSession(client(td, 'geode-1'), t2, {
+      hostTools: new RemoteHostTools({ builtIn: [dyn('vault_search', false, async () => ({ success: true, text: 'x' }))], overrides: ON }),
+      onNotice: (_s, text) => notices.push(text), replayedCallSettleMs: 30, hostName: 'Geode',
+    });
+    await s2.start(options(recorder()), { attachOnly: true });
+    await until(() => notices.length > 0, 'notice');
+    await new Promise((res) => setTimeout(res, 150));
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('Host tools unavailable');
     s2.close();
   });
 

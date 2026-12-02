@@ -8,9 +8,15 @@
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import {
   classifyWireEvent,
   manifestFromSpecs,
+  metaBumpsCursor,
+  toWireError,
+  type ThreadAdoptSeed,
+  type ThreadAdoptReply,
+  type ThreadMetaField,
   specsFromManifest,
   validateManifestServers,
   wireJournalPolicy,
@@ -20,6 +26,9 @@ import {
   type WireEvent,
   type WireImage,
 } from '../src/protocol';
+import { projectTranscript, type ProjectedThread, type TranscriptEntry } from '../src/protocol/transcript';
+import type { SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
+import type { CoordHostPort, CoordinationService } from './coordination/service';
 import { redactWireEvent } from './redactEvent';
 import { DiskJournal, type DiskJournalOptions } from './diskJournal';
 import { HostToolBroker } from './hostTools';
@@ -108,8 +117,19 @@ export interface ThreadListEntry {
 const isBoundary = (e: WireEvent): boolean => {
   const role = classifyWireEvent(e).role;
   return role === 'turn_end' || role === 'request_open' || role === 'request_close'
-    || e.name === 'session.state';
+    || e.name === 'session.state'
+    // Coordination plane: an accepted send, an adoption and a record write must survive a crash once acknowledged
+    // (these names only ever appear when `coordination.enabled`).
+    || e.name === 'user_message' || e.name === 'thread.adopted' || e.name === 'thread.meta' || e.name === 'notice';
 };
+
+/** The notice text a client used to build from `tool.unavailable` (`RemoteHarnessSession.onToolUnavailable`), minted by the daemon instead. */
+function unavailableNotice(a: { server?: string; tool?: string; reason?: string }): string {
+  const what = a.server && a.tool ? `${a.server}/${a.tool}` : 'a host tool';
+  return a.reason === 'timeout'
+    ? `Host tools unavailable: ${what} did not answer in time, so the remote agent carried on without it.`
+    : `Host tools unavailable: ${what} needs Geode, which was not connected, so the remote agent carried on without it. Open Geode on this computer and ask again.`;
+}
 
 export class ThreadHost {
   private readonly threads = new Map<string, Runtime>();
@@ -122,12 +142,17 @@ export class ThreadHost {
   /** Proxies Geode-only tools (design 3.3); one per daemon, state keyed by thread. */
   readonly hostTools: HostToolBroker;
   private get cwdPolicy(): SessionPolicy | undefined { return this.opts.cwdPolicy ?? this.opts.policy; }
+  /** The coordination plane, when the daemon runs with `coordination.enabled`. Absent = every code path below is the pre-plane one. */
+  private coord: CoordinationService | null = null;
+  private coordTools: ((threadId: string) => Array<SdkMcpToolDefinition<any>>) | null = null;
+  /** Threads that already got a journaled "host tools unavailable" notice this turn (one per turn, like the client's). */
+  private noticedThisTurn = new Set<string>();
 
   constructor(private readonly opts: ThreadHostOptions) {
     this.hostTools = new HostToolBroker({
       graceMs: opts.hostToolGraceMs ?? 60_000,
       timeoutMs: opts.hostToolTimeoutMs ?? 300_000,
-      emit: (threadId, event) => { this.threads.get(threadId)?.journal.append(event, this.now()); },
+      emit: (threadId, event) => { const rt = this.threads.get(threadId); if (rt) this.emit(threadId, rt, event); },
       audit: opts.audit,
     });
     this.journalDir = join(opts.dataDir, 'journal');
@@ -135,6 +160,12 @@ export class ThreadHost {
     this.lastCommandAt = this.now();
     ensureDir(this.journalDir);
     this.metaStore = new SessionMetaStore(opts.dataDir);
+  }
+
+  /** Wire in the coordination plane (call before `recover()`). Never called when the plane is disabled. */
+  attachCoordination(service: CoordinationService, tools: (threadId: string) => Array<SdkMcpToolDefinition<any>>): void {
+    this.coord = service.enabled ? service : null;
+    this.coordTools = this.coord ? tools : null;
   }
 
   // ── startup ──────────────────────────────────────────────────────────────
@@ -173,6 +204,8 @@ export class ThreadHost {
       }
       rt.journal.flush(true);
     }
+    // Nothing can still be running after a restart: the registry must not keep claiming it (results and links stay).
+    this.coord?.reconcileAfterRestart();
     this.compactAll(); // TTL/size/acked-token bounds hold from the first moment, not only after the next ack
     return interrupted;
   }
@@ -245,6 +278,8 @@ export class ThreadHost {
     const valid = this.validate(spec);
     if (valid.hostTools) this.hostTools.setManifest(threadId, manifestFromSpecs(valid.hostTools), owner);
     const previous = rt.meta;
+    this.coord?.registerRoot(threadId, valid);
+    if (this.coord?.isHomed(threadId)) rt.journal.pinRetention();
     // The stored native id belongs to the harness that made it: a client that handed the thread to another harness
     // (close, then open with a new `spec.harness`) must not have a Claude session id resumed by Codex, or the reverse.
     const sameHarness = !previous || previous.spec.harness === valid.harness;
@@ -259,6 +294,7 @@ export class ThreadHost {
       if (previous) this.metaStore.save(previous); else this.metaStore.delete(threadId);
       throw err;
     }
+    if (this.coord && previous && previous.spec.harness !== valid.harness) this.journalMeta(threadId, rt, 'harness', valid.harness);
     return { created: true, lastSeq: rt.journal.lastSeq, nativeSessionId };
   }
 
@@ -274,8 +310,28 @@ export class ThreadHost {
       throw new HostError('conflict', `the daemon is already running ${cap} turns (maxConcurrentTurns); retry shortly`, true);
     }
     if (!rt.driver) this.coldResume(threadId, rt);
-    rt.driver!.send(text, userMessageUuid, images);
-    rt.seenSends.push(userMessageUuid);
+    if (!this.coord) {
+      rt.driver!.send(text, userMessageUuid, images);
+      this.rememberSend(rt, userMessageUuid);
+      return;
+    }
+    // Coordination plane: the accepted send is itself a journal event BEFORE the turn starts (so every event the turn
+    // emits follows it), and the idempotency key is rebuilt from these events after a restart.
+    this.noticedThisTurn.delete(threadId);
+    this.emit(threadId, rt, { name: 'user_message', args: { messageId: userMessageUuid, text, ...(images && images.length > 0 ? { images } : {}) } });
+    this.rememberSend(rt, userMessageUuid);
+    try {
+      rt.driver!.send(text, userMessageUuid, images);
+    } catch (err) {
+      // Accepted and journaled, then the session refused it: say so in the journal, and keep the key so a retry of this
+      // exact send is not double-journaled (the caller learns of the failure from the thrown error and retries with a new id).
+      this.emit(threadId, rt, { name: 'onError', args: [toWireError(err)] });
+      throw err;
+    }
+  }
+
+  private rememberSend(rt: Runtime, id: string): void {
+    rt.seenSends.push(id);
     if (rt.seenSends.length > SEEN_SENDS_KEPT) rt.seenSends.shift();
   }
 
@@ -313,6 +369,7 @@ export class ThreadHost {
       await rt.driver.setModel(model);
     }
     this.updateSpec(rt, { model });
+    if (this.coord) this.journalMeta(threadId, rt, 'model', model ?? null);
   }
 
   async setPermissionMode(threadId: string, mode: string): Promise<void> {
@@ -326,6 +383,7 @@ export class ThreadHost {
       await rt.driver.setPermissionMode(mode);
     }
     this.updateSpec(rt, { permissionMode: mode as RemoteSessionSpec['permissionMode'] });
+    if (this.coord) this.journalMeta(threadId, rt, 'permissionMode', mode);
   }
 
   async getContextUsage(threadId: string): Promise<unknown> {
@@ -517,7 +575,7 @@ export class ThreadHost {
         spec,
         resume,
         // A closed or replaced driver may still fire late callbacks; they must not reach the journal.
-        emit: (e) => { if (rt.gen === gen) rt.journal.append(e, this.now()); },
+        emit: (e) => { if (rt.gen === gen) this.emit(threadId, rt, e); },
         onNativeSessionId: (id) => { if (rt.gen === gen) this.rememberNative(rt, id); },
         hostTools: {
           attached: () => this.hostTools.isAttached(threadId),
@@ -535,6 +593,7 @@ export class ThreadHost {
         },
         onCwdChanged: (cwd, origin) => { if (rt.gen === gen) this.cwdChanged(rt, cwd, origin); },
         onRawEvent: (e) => { if (rt.gen === gen) this.opts.rawLog?.(threadId, e); },
+        ...(this.coordTools ? { coordinationTools: () => this.coordTools!(threadId) } : {}),
       });
     } catch (err) {
       rt.gen++;
@@ -557,6 +616,7 @@ export class ThreadHost {
     rt.meta = { ...rest, spec: { ...rt.meta.spec, cwd }, updatedAt: this.now() };
     this.metaStore.save(rt.meta);
     rt.journal.append({ name: 'session.cwd', args: { cwd, ...(originRepoPath !== undefined ? { originRepoPath } : {}) } }, this.now());
+    if (this.coord) this.journalMeta(rt.meta.threadId, rt, 'cwd', cwd);
   }
 
   private updateSpec(rt: Runtime, patch: Partial<RemoteSessionSpec>): void {
@@ -580,7 +640,7 @@ export class ThreadHost {
         ?? (req.event.args as { callId?: string }).callId;
       if (requestId) rt.journal.append({ name: 'request_resolved', args: { requestId, outcome: 'canceled' } }, this.now());
     }
-    if (hadTurn) rt.journal.append({ name: 'onInterrupted', args: [rt.meta?.nativeSessionId ?? ''] }, this.now());
+    if (hadTurn) this.emit(threadId, rt, { name: 'onInterrupted', args: [rt.meta?.nativeSessionId ?? ''] });
     rt.journal.append({
       name: 'session.state',
       args: { turnInFlight: false, hasPendingPermission: false, hostAttached: false, canIdleReap: true, closed: reason, ...(cwd ? { cwd } : {}) },
@@ -602,7 +662,102 @@ export class ThreadHost {
       });
       rt = { journal, driver: null, meta: null, gen: 0, seenSends: [] };
       this.threads.set(threadId, rt);
+      if (this.coord) {
+        if (this.coord.isHomed(threadId)) journal.pinRetention();
+        rt.seenSends = this.sendsFromJournal(journal);
+      }
     }
     return rt;
+  }
+
+  /** The send keys the journal already holds (`user_message`), so a replayed or retried send cannot run twice after a restart. */
+  private sendsFromJournal(journal: ThreadJournal): string[] {
+    const replay = journal.replay(0);
+    if (replay.kind !== 'entries') return [];
+    const ids: string[] = [];
+    for (const e of replay.entries) if (e.event.name === 'user_message') ids.push(e.event.args.messageId);
+    return ids.slice(-SEEN_SENDS_KEPT);
+  }
+
+  // ── coordination plane ───────────────────────────────────────────────────
+
+  /**
+   * The single append point for events that become transcript rows or end turns. With the plane off this is exactly
+   * `journal.append`. With it on, the daemon (not a client) mints the row ids, journals the notice a client used to
+   * invent, and tells the registry about turn ends.
+   */
+  private emit(threadId: string, rt: Runtime, event: WireEvent): void {
+    const coord = this.coord;
+    if (!coord) { rt.journal.append(event, this.now()); return; }
+    let out: WireEvent = event;
+    if (event.name === 'onMessage' || event.name === 'onCompact') out = { ...event, messageId: randomUUID() } as unknown as WireEvent;
+    let notice: WireEvent | null = null;
+    if (event.name === 'tool.unavailable' && !this.noticedThisTurn.has(threadId)) {
+      this.noticedThisTurn.add(threadId);
+      out = { ...event, args: { ...event.args, noticed: true } };
+      notice = { name: 'notice', args: { messageId: randomUUID(), status: 'failed', text: unavailableNotice(event.args) } };
+    }
+    rt.journal.append(out, this.now());
+    if (notice) rt.journal.append(notice, this.now());
+    const role = classifyWireEvent(event).role;
+    if (role === 'turn_end') this.noticedThisTurn.delete(threadId);
+    coord.observe(threadId, event);
+  }
+
+  private journalMeta(threadId: string, rt: Runtime, field: ThreadMetaField, value: unknown): void {
+    this.emit(threadId, rt, { name: 'thread.meta', args: { field, value, bumpsCursor: metaBumpsCursor(field) } });
+    this.coord?.noteMeta(threadId, field, value);
+  }
+
+  /** `thread.meta`: a client records a thread-record write. The daemon decides whether it bumps the review cursor. */
+  setMeta(threadId: string, field: ThreadMetaField, value: unknown): void {
+    if (!this.coord) throw new HostError('unknown_command', 'thread.meta needs coordination.enabled');
+    const rt = this.requireThread(threadId);
+    this.lastCommandAt = this.now();
+    if (field === 'goal' && typeof value === 'string') this.updateSpec(rt, { goal: value });
+    this.journalMeta(threadId, rt, field, value);
+  }
+
+  /** `thread.adopt`: this daemon becomes the thread's home. */
+  adopt(threadId: string, homeEpoch: number, seed: ThreadAdoptSeed): ThreadAdoptReply {
+    const coord = this.coord;
+    if (!coord) throw new HostError('unknown_command', 'thread.adopt needs coordination.enabled');
+    if (!isSafeThreadId(threadId)) throw new HostError('bad_frame', `invalid threadId "${threadId}"`);
+    this.lastCommandAt = this.now();
+    let res: { adopted: boolean; homeEpoch: number };
+    try {
+      res = coord.adopt(threadId, homeEpoch, seed);
+    } catch (err) {
+      throw new HostError('conflict', err instanceof Error ? err.message : String(err));
+    }
+    const rt = this.runtime(threadId);
+    rt.journal.pinRetention();
+    if (res.adopted) {
+      this.emit(threadId, rt, { name: 'thread.adopted', args: { homeEpoch, seed } });
+      rt.journal.flush(true);
+    }
+    return { adopted: res.adopted, homeEpoch: res.homeEpoch, lastSeq: rt.journal.lastSeq, epoch: this.opts.epoch };
+  }
+
+  /** The whole thread as projected from its journal, for a client that must rebuild (homed threads only). */
+  projectedSnapshot(threadId: string): ProjectedThread | undefined {
+    const coord = this.coord;
+    const rec = coord?.record(threadId);
+    const journal = this.threads.get(threadId)?.journal;
+    if (!coord || !rec?.homed || !journal) return undefined;
+    const replay = journal.replay(0);
+    if (replay.kind !== 'entries') return undefined;
+    return projectTranscript(replay.entries as TranscriptEntry[], { createdAt: rec.createdAt });
+  }
+
+  /** The narrow port the coordination service drives threads through. */
+  coordinationPort(): CoordHostPort {
+    return {
+      specOf: (id) => this.threads.get(id)?.meta?.spec,
+      open: (id, spec) => { this.open(id, spec); },
+      send: (id, text, messageId) => { this.send(id, text, messageId); },
+      isRunning: (id) => this.threads.get(id)?.driver?.turnInFlight === true,
+      journalFor: (id) => this.journalFor(id),
+    };
   }
 }

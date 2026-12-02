@@ -611,7 +611,18 @@ export class RemoteHarnessSession implements HarnessSession {
           if (this.controller === true) this.executor?.handleCancel((args as { callId?: unknown }).callId);
           return;
         case 'tool.unavailable':
-          this.onToolUnavailable(args as { server?: string; tool?: string; reason?: string });
+          this.onToolUnavailable(args as { server?: string; tool?: string; reason?: string; noticed?: boolean });
+          return;
+        // Coordination plane (a daemon with `coordination.enabled`): the daemon journals the notice row itself.
+        case 'notice': {
+          const n = args as { status?: 'completed' | 'failed' | 'stopped'; text?: string };
+          if (typeof n.text === 'string' && n.text) this.deps.onNotice?.(n.status ?? 'failed', n.text);
+          return;
+        }
+        // These record what the daemon already knows (our own sends, record writes, an adoption); nothing to apply here yet.
+        case 'user_message':
+        case 'thread.meta':
+        case 'thread.adopted':
           return;
         case 'session.cwd': {
           const a = args as { cwd?: unknown; originRepoPath?: unknown };
@@ -670,7 +681,9 @@ export class RemoteHarnessSession implements HarnessSession {
   }
 
   /** A host tool call failed because no host could serve it: one inline notice per turn. */
-  private onToolUnavailable(a: { server?: string; tool?: string; reason?: string }): void {
+  private onToolUnavailable(a: { server?: string; tool?: string; reason?: string; noticed?: boolean }): void {
+    // The daemon journaled a `notice` for this one: that row is the notice, so do not invent a second.
+    if (a.noticed === true) return;
     if (this.unavailableNoticeShown) return;
     this.unavailableNoticeShown = true;
     const host = this.deps.hostName ?? 'Geode';

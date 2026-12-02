@@ -7,6 +7,7 @@
  */
 import type { HarnessPermissionMode } from '../HarnessSession';
 import type { Channel } from './envelope';
+import type { ThreadAdoptSeed, ThreadMetaField } from './sessionEvents';
 import type { SkillTreeManifest, SkillWireFile } from './skills';
 import type { SyncedMcpServers } from './mcpSync';
 import type { RemoteHostToolSpec, RemoteSessionSpec } from './spec';
@@ -112,7 +113,18 @@ export type ClientCommand =
   /** The login code the user copied from the browser page. */
   | { type: 'auth.signin.code'; flowId: string; code: string }
   /** Abandon the flow (default: the one this connection started). */
-  | { type: 'auth.signin.cancel'; flowId?: string };
+  | { type: 'auth.signin.cancel'; flowId?: string }
+  // Coordination plane (additive; only a daemon with `coordination.enabled` serves these, others answer `unknown_command`).
+  /**
+   * Make this daemon the thread's home. `homeEpoch` is a fence: it must be higher than the epoch the daemon holds (equal =
+   * idempotent retry, lower = `conflict`). `seed` carries what the previous home knew, so the projected `updatedAt` is
+   * max(seed, projected). The reverse move (`thread.eject`) is Phase 2.
+   */
+  | { type: 'thread.adopt'; threadId: string; homeEpoch: number; seed: ThreadAdoptSeed }
+  /** Record a thread-record write in the journal. The daemon, not the client, decides whether it bumps the review cursor. */
+  | { type: 'thread.meta'; threadId: string; field: ThreadMetaField; value: unknown }
+  /** The coordination registry and needs-you inbox. Read scope. */
+  | { type: 'coordination.state' };
 
 /** Advertised by a daemon that can run a Claude sign-in for its client (`auth.signin.*`). */
 export const AUTH_SIGNIN_CAPABILITY = 'auth.signin';
@@ -325,4 +337,7 @@ export const CLIENT_COMMAND_TYPES: Record<ClientCommandType, true> = {
   'auth.signin.start': true,
   'auth.signin.code': true,
   'auth.signin.cancel': true,
+  'thread.adopt': true,
+  'thread.meta': true,
+  'coordination.state': true,
 };

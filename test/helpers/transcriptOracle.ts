@@ -122,6 +122,32 @@ export async function makeOracle(createdAt: number, mode: OracleMode, replayAt =
         await flush();
         return snapshot(entry.seq, full);
       }
+      // Coordination plane. These are not session callbacks: Geode applies them through its own ThreadManager setters, which is
+      // exactly what the oracle drives (the real methods, so their `updatedAt` rules are observed rather than assumed).
+      if (entry.event.name === 'thread.meta') {
+        vi.setSystemTime(mode === 'live' ? entry.ts : Math.max(replayAt, entry.ts));
+        const m = entry.event.args;
+        if (m.field === 'goal') {
+          // The host persists the goal, commits it, and refreshes the live session's context before the next send is dispatched
+          // (ThreadManager.sendMessage otherwise parks the message until the refresh); the oracle has no session to refresh.
+          const revision = manager.setThreadGoal(thread.id, String(m.value));
+          manager.commitThreadGoal(thread.id, revision);
+          const gs = (manager as unknown as { getGoalContextState(id: string): { appliedRevision: number; desiredRevision: number; refreshRequested: boolean } }).getGoalContextState(thread.id);
+          gs.appliedRevision = gs.desiredRevision;
+          gs.refreshRequested = false;
+        }
+        else if (m.field === 'title') manager.renameThread(thread.id, String(m.value));
+        else if (m.field === 'model') manager.setThreadModel(thread.id, typeof m.value === 'string' ? m.value : undefined);
+        else if (m.field === 'permissionMode') manager.setThreadPermissionMode(thread.id, m.value as never);
+        // autoTitle / autoSummary: the ADR's rule is that they never move the review cursor, so there is nothing to drive.
+        await flush();
+        return snapshot(entry.seq, full);
+      }
+      if (entry.event.name === 'thread.adopted') {
+        // Adoption hands the daemon what Geode already holds: Geode's own `updatedAt` IS the seed, so it is already max(seed, ...).
+        thread.updatedAt = Math.max(thread.updatedAt ?? 0, entry.event.args.seed.updatedAt);
+        return snapshot(entry.seq, full);
+      }
       if (entry.event.name === 'session.state') running = (entry.event.args as { turnInFlight: boolean }).turnInFlight === true;
       // 'live': the clock reads the event time. 'replay': the clock is far later; only runAtTime pins it.
       vi.setSystemTime(mode === 'live' ? entry.ts : Math.max(replayAt, entry.ts));

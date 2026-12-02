@@ -77,6 +77,11 @@ export interface ResyncFrame {
   ts: number;
   type: 'resync';
   checkpoint: Checkpoint<WireEvent>;
+  /**
+   * Additive (coordination plane, homed threads only): the thread as projected from its WHOLE journal
+   * (`projectTranscript`), so a client that fell behind rebuilds the transcript, not just the last messages.
+   */
+  snapshot?: unknown;
 }
 
 export interface AckFrame {

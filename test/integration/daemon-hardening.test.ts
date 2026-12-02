@@ -267,6 +267,9 @@ describe('L. scopes and request ownership', () => {
     'auth.signin.start': {},
     'auth.signin.code': { flowId: 'f', code: 'x' },
     'auth.signin.cancel': {},
+    'thread.adopt': { threadId: 'x', homeEpoch: 1, seed: { updatedAt: 1 } },
+    'thread.meta': { threadId: 'x', field: 'goal', value: 'g' },
+    'coordination.state': {},
   };
 
   it('REQUIRED_SCOPE lists exactly every command except hello, and each sample is a valid frame', () => {

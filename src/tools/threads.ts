@@ -8,7 +8,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk/browser';
 import path from 'path';
 import { isValidOverviewPath } from '../projectOverview';
 import { parseManagerNotesTriage } from '../orchestratorCharter';
-import type { ObsidianMcpServerOptions, ProjectUpdatePatch } from '../ObsidianTools';
+import type { ProjectUpdatePatch, ThreadToolsOptions } from './threadTypes';
 import type { SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
 
 type ToolDef = SdkMcpToolDefinition<any>;
@@ -22,7 +22,7 @@ const ELEVATION_NOTES_DESC =
   'If its orchestrator is enabled the write is denied: hand off with threads_send_message (same elevatedProjectId) so the owner writes it.';
 
 export interface ThreadToolsPort {
-  options: Pick<ObsidianMcpServerOptions, 'archiveThread' | 'authorizeOrchestratorManagement' | 'authorizeProjectDestination' | 'authorizeThread' | 'clearThreadDecision' | 'clearThreadProposedReply' | 'createProject' | 'createThread' | 'explainNotesDenial' | 'getAllProjects' | 'getAllThreads' | 'getOrchestratorLedger' | 'getOrchestratorThreadId' | 'getThreadDetail' | 'isOrchestratorThread' | 'isThreadRunning' | 'listOrchestrators' | 'openThread' | 'postThreadDecision' | 'readThreadLog' | 'requestDeferredArchive' | 'sendMessageToThread' | 'setOrchestratorLedger' | 'setProjectOrchestratorEnabled' | 'setThreadNotes' | 'setThreadProject' | 'setThreadProposedReply' | 'threadId' | 'updateProject'>;
+  options: ThreadToolsOptions;
 }
 
 
