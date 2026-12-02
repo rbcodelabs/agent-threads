@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { CodexSession } from './CodexSession';
+import { CodexAcpSession, CODEX_ACP_DEFAULT_BINARY } from './CodexAcpSession';
 import { OpenCodeSession } from './OpenCodeSession';
 import { AntigravitySession } from './AntigravitySession';
 import { ReplaySession, parseReplayScript, type ReplayScript } from './ReplaySession';
@@ -63,6 +64,8 @@ export function createHarnessSession(
   }
   switch (thread.agentHarness) {
     case 'codex':
+      // Hidden spike flag: same thread, same `agentHarness`, different transport. Anything but 'acp' is the app-server.
+      if (settings.codexTransport === 'acp') return new CodexAcpSession(settings.codexAcpBinaryPath || CODEX_ACP_DEFAULT_BINARY);
       return new CodexSession(settings.codexBinaryPath);
     case 'opencode':
       return new OpenCodeSession(settings.opencodeBinaryPath || 'opencode');

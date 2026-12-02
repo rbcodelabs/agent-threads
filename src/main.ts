@@ -2404,7 +2404,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // A Record, not a ternary chain: a new harness is a compile error here instead of silently probing Claude's binary.
     const binaries: Record<AgentHarness, string | undefined> = {
       claude: this.settings.claudeBinaryPath,
-      codex: this.settings.codexBinaryPath,
+      // Hidden spike flag: with the ACP transport the binary a first turn needs is codex-acp, not codex.
+      codex: this.settings.codexTransport === 'acp' ? (this.settings.codexAcpBinaryPath || 'codex-acp') : this.settings.codexBinaryPath,
       opencode: this.settings.opencodeBinaryPath,
       antigravity: this.settings.antigravityBinaryPath,
     };

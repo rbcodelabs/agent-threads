@@ -1194,6 +1194,14 @@ export interface PluginSettings {
   agentHarness: AgentHarness;
   /** Path to the Codex CLI executable (the app-server is launched from it). */
   codexBinaryPath: string;
+  /**
+   * HIDDEN spike flag (no settings UI): which transport Codex threads use. `'app-server'` (default) is the production
+   * `CodexSession`; `'acp'` drives a user-supplied `codex-acp` through the generic ACP session. Thread data and
+   * `thread.agentHarness === 'codex'` are identical either way. See docs/spikes/codex-acp-gap-matrix.md.
+   */
+  codexTransport?: 'app-server' | 'acp';
+  /** HIDDEN spike setting: path to a user-installed `codex-acp`. Empty falls back to `codex-acp` on PATH. Never bundled. */
+  codexAcpBinaryPath?: string;
   /** Path to the OpenCode CLI executable (`opencode serve` is launched from it). Desktop only. */
   opencodeBinaryPath: string;
   /** Path to the Antigravity CLI executable (`agy acp` is launched from it). Desktop only. */
@@ -1574,6 +1582,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   claudeBinaryPath: '/opt/homebrew/bin/claude',
   agentHarness: 'claude',
   codexBinaryPath: 'codex',
+  codexTransport: 'app-server',
+  codexAcpBinaryPath: '',
   opencodeBinaryPath: 'opencode',
   antigravityBinaryPath: 'agy',
   codexComputerUseEnabled: false,
