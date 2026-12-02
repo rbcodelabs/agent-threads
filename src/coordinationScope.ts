@@ -63,6 +63,27 @@ export function authorizeProjectAssignment(
 
 export const OUT_OF_SCOPE_MESSAGE = 'Target is outside coordination scope.';
 
+export const PORTFOLIO_ELEVATION_HINT =
+  `${OUT_OF_SCOPE_MESSAGE} As the Portfolio orchestrator, pass elevatedProjectId set to the target thread's Project ID (from threads_list or threads_list_projects) for this call.`;
+
+/**
+ * Explains why a thread or Project coordination access was denied, or returns undefined
+ * when allowed. Keeps the exact `OUT_OF_SCOPE_MESSAGE` prefix and never discloses the
+ * target Project's name or ID when un-elevated, while reminding the Portfolio orchestrator
+ * to pass `elevatedProjectId`.
+ */
+export function explainThreadAccessDenial(
+  caller: CoordinationRole,
+  targetProjectId: string | undefined,
+  elevatedProjectId?: string,
+): string | undefined {
+  if (authorizeThreadAccess(caller, targetProjectId, elevatedProjectId)) return undefined;
+  if (caller.kind === 'portfolio' && targetProjectId !== undefined && targetProjectId !== elevatedProjectId) {
+    return PORTFOLIO_ELEVATION_HINT;
+  }
+  return OUT_OF_SCOPE_MESSAGE;
+}
+
 /**
  * Explains why a Manager notes (or ledger) write is denied, or returns undefined when it
  * is allowed. The single source of truth for notes authorization: `canWriteManagerNotes`

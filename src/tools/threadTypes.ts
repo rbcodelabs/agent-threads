@@ -127,6 +127,17 @@ export interface ThreadToolsOptions {
   /** Central coordination boundary. False must be reported without target disclosure. */
   authorizeThread?: (threadId: string, elevatedProjectId: string | undefined, operation: 'read' | 'write' | 'notes') => boolean;
   /**
+   * Optional: why a read/write access to this thread is denied (undefined when allowed or
+   * unknown). Lets Portfolio orchestrator denials name `elevatedProjectId` without changing
+   * `authorizeThread`'s boolean or disclosing target Project details.
+   */
+  explainAccessDenial?: (threadId: string, elevatedProjectId: string | undefined) => string | undefined;
+  /**
+   * Optional: why a Project-scoped coordination call is denied (undefined when allowed or
+   * unknown).
+   */
+  explainProjectDenial?: (projectId: string | undefined, elevatedProjectId: string | undefined) => string | undefined;
+  /**
    * Optional: why a Manager notes write to this thread is denied (undefined when allowed or
    * unknown). Lets denials be self-explanatory without changing `authorizeThread`'s boolean.
    */

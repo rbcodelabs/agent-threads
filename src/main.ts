@@ -128,7 +128,7 @@ import { secretStorageKey, isSecretVisibleToProject, pruneSecretEnvScopesForProj
 import { scheduleVaultThreadRecovery } from './vaultThreadRecovery';
 import { resolveProjectVaultRoot } from './projectPaths';
 import { stripLegacyOrchestratorHeartbeats } from './legacyHeartbeats';
-import { assertProposalOwnership, authorizeProjectAssignment, authorizeThreadAccess, canWriteManagerNotes, explainManagerNotesDenial, repairStaleProjectOrchestrators, resolveCoordinationRole } from './coordinationScope';
+import { assertProposalOwnership, authorizeProjectAssignment, authorizeThreadAccess, canWriteManagerNotes, explainManagerNotesDenial, explainThreadAccessDenial, OUT_OF_SCOPE_MESSAGE, repairStaleProjectOrchestrators, resolveCoordinationRole } from './coordinationScope';
 import { resolveOrchestratorLedgerPath } from './orchestratorCharter';
 import {
   sharedPersistenceWriterFence,
@@ -941,6 +941,21 @@ export default class ClaudeThreadsPlugin extends Plugin {
             if (operation === 'notes') return canWriteManagerNotes(role, target.projectId, elevatedProjectId, projects);
             return authorizeThreadAccess(role, target.projectId, elevatedProjectId);
           },
+          explainAccessDenial: (targetId, elevatedProjectId) => {
+            const caller = this.manager.getThread(threadId);
+            const target = this.manager.getThread(targetId);
+            if (!caller || !target) return undefined;
+            const projects = this.manager.getProjects();
+            const role = resolveCoordinationRole(threadId, this.settings.orchestratorThreadId, caller.projectId, projects);
+            return explainThreadAccessDenial(role, target.projectId, elevatedProjectId);
+          },
+          explainProjectDenial: (projectId, elevatedProjectId) => {
+            const caller = this.manager.getThread(threadId);
+            if (!caller) return undefined;
+            const projects = this.manager.getProjects();
+            const role = resolveCoordinationRole(threadId, this.settings.orchestratorThreadId, caller.projectId, projects);
+            return explainThreadAccessDenial(role, projectId, elevatedProjectId);
+          },
           explainNotesDenial: (targetId, elevatedProjectId) => {
             const caller = this.manager.getThread(threadId);
             const target = this.manager.getThread(targetId);
@@ -1097,7 +1112,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
             const projects = this.manager.getProjects();
             const role = resolveCoordinationRole(threadId, this.settings.orchestratorThreadId, caller.projectId, projects);
             if (!authorizeThreadAccess(role, targetProjectId, params.elevatedProjectId)) {
-              throw new Error('Target is outside coordination scope.');
+              throw new Error(explainThreadAccessDenial(role, targetProjectId, params.elevatedProjectId) ?? OUT_OF_SCOPE_MESSAGE);
             }
             const project = targetProjectId !== undefined ? this.manager.getProject(targetProjectId) : undefined;
             if (targetProjectId !== undefined && !project) {

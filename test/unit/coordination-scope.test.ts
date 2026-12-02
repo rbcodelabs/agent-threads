@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertProposalOwnership, authorizeProjectAssignment, authorizeThreadAccess, canWriteManagerNotes, explainManagerNotesDenial, OUT_OF_SCOPE_MESSAGE, repairStaleProjectOrchestrators, resolveCoordinationRole } from '../../src/coordinationScope';
+import { assertProposalOwnership, authorizeProjectAssignment, authorizeThreadAccess, canWriteManagerNotes, explainManagerNotesDenial, explainThreadAccessDenial, OUT_OF_SCOPE_MESSAGE, PORTFOLIO_ELEVATION_HINT, repairStaleProjectOrchestrators, resolveCoordinationRole } from '../../src/coordinationScope';
 
 const projects = [
   { id: 'project-a', orchestratorThreadId: 'orch-a' },
@@ -179,5 +179,35 @@ describe('manager notes denial reasons', () => {
         : role.kind === 'project-orchestrator' && target === role.projectId;
       expect(canWriteManagerNotes(role, target, elevated, projects)).toBe(legacy);
     }
+  });
+});
+
+describe('thread access denial reasons (elevatedProjectId hint)', () => {
+  const portfolio = { kind: 'portfolio' } as const;
+  const member = { kind: 'project-member', projectId: 'a' } as const;
+  const orchestrator = { kind: 'project-orchestrator', projectId: 'a' } as const;
+
+  it('returns undefined whenever authorizeThreadAccess allows access', () => {
+    expect(explainThreadAccessDenial(portfolio, undefined)).toBeUndefined();
+    expect(explainThreadAccessDenial(portfolio, 'a', 'a')).toBeUndefined();
+    expect(explainThreadAccessDenial(member, 'a')).toBeUndefined();
+    expect(explainThreadAccessDenial(orchestrator, 'a')).toBeUndefined();
+  });
+
+  it('names elevatedProjectId for Portfolio orchestrator without disclosing target Project details', () => {
+    for (const elevated of [undefined, 'b']) {
+      const reason = explainThreadAccessDenial(portfolio, 'a', elevated)!;
+      expect(reason).toBe(PORTFOLIO_ELEVATION_HINT);
+      expect(reason).toContain(OUT_OF_SCOPE_MESSAGE);
+      expect(reason).toContain('elevatedProjectId');
+      expect(reason).not.toContain('Alpha');
+    }
+  });
+
+  it('keeps the generic out-of-scope message for non-portfolio roles', () => {
+    expect(explainThreadAccessDenial(member, 'b')).toBe(OUT_OF_SCOPE_MESSAGE);
+    expect(explainThreadAccessDenial(member, undefined)).toBe(OUT_OF_SCOPE_MESSAGE);
+    expect(explainThreadAccessDenial(orchestrator, 'b')).toBe(OUT_OF_SCOPE_MESSAGE);
+    expect(explainThreadAccessDenial({ kind: 'unassigned' }, 'a')).toBe(OUT_OF_SCOPE_MESSAGE);
   });
 });
