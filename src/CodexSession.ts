@@ -12,6 +12,7 @@ import { renderCodexAgentProfiles } from './AgentProfiles';
 import { CodexRawLog } from './CodexRawLog';
 import { browserToolSummary } from './browserSession';
 import { DEFAULT_KILL_GRACE_MS, processGroupSpawnOptions, terminateProcessTree } from './processTree';
+import { JsonLineReader, MAX_APP_SERVER_LINE_BYTES, type LineOverflow } from './jsonLineReader';
 
 type CodexTokenUsageBreakdown = {
   totalTokens: number;
@@ -55,6 +56,31 @@ export function codexDynamicToolDefinitions(
         inputSchema: tool.inputSchema,
       })),
   ];
+}
+
+/** Raised when the app-server emits a single line larger than the reader cap. */
+export class CodexLineOverflowError extends Error {
+  constructor(message: string) { super(message); this.name = 'CodexLineOverflowError'; }
+}
+
+const MIB = 1024 * 1024;
+
+export function codexLineOverflowMessage(overflow: LineOverflow): string {
+  const id = /"id"\s*:\s*("[^"]*"|\d+)/.exec(overflow.prefix)?.[1];
+  const method = /"method"\s*:\s*"([^"]*)"/.exec(overflow.prefix)?.[1];
+  const what = [method ? `method ${method}` : '', id ? `id ${id}` : ''].filter(Boolean).join(', ');
+  return `Codex app-server sent a message larger than ${Math.round(overflow.maxLineBytes / MIB)} MiB (${Math.round(overflow.bytesSeen / MIB)} MiB read${what ? `; ${what}` : ''}) and the session was stopped to protect the app. Start a new session or update Codex.`;
+}
+
+/**
+ * True when a thread/resume rejection looks like the app-server not
+ * understanding `excludeTurns` (older Codex builds). Deliberately matches
+ * only generic param-rejection wording plus the field name.
+ */
+export function isExcludeTurnsRejection(error: unknown): boolean {
+  if (error instanceof CodexLineOverflowError) return false;
+  const message = error instanceof Error ? error.message : String(error);
+  return /unknown field|invalid params|unexpected|excludeTurns/i.test(message);
 }
 
 export function applyCodexResumeFallback(text: string, history: string | undefined, resumeFailed: boolean): string {
@@ -134,7 +160,9 @@ export function codexContextUsage(tokenUsage: CodexThreadTokenUsage, model: stri
  */
 export class CodexSession {
   private process: ChildProcessWithoutNullStreams | null = null;
-  private buffer = '';
+  private reader: JsonLineReader;
+  /** Set once the server rejects `excludeTurns` on thread/resume; skip it from then on. */
+  private excludeTurnsRejected = false;
   private rawLog = new CodexRawLog(() => this.options?.callbacks.onRawEvent);
   private nextId = 1;
   private pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
@@ -164,7 +192,13 @@ export class CodexSession {
   private policyUpdateTail: Promise<void> = Promise.resolve();
   private sessionGeneration = 0;
 
-  constructor(private codexPath: string, private closeGraceMs = DEFAULT_KILL_GRACE_MS) {}
+  constructor(private codexPath: string, private closeGraceMs = DEFAULT_KILL_GRACE_MS, maxLineBytes = MAX_APP_SERVER_LINE_BYTES) {
+    this.reader = new JsonLineReader({
+      maxLineBytes,
+      onLine: (line) => this.handleLine(line),
+      onOverflow: (overflow) => this.handleOverflow(overflow),
+    });
+  }
 
   get turnInFlight(): boolean { return this._turnInFlight; }
   get cwd(): string | undefined { return this.options?.cwd; }
@@ -201,8 +235,8 @@ export class CodexSession {
       ...processGroupSpawnOptions(),
     });
     const child = this.process;
-    this.buffer = '';
-    this.process.stdout.on('data', (chunk: Buffer) => { if (this.process === child) this.consume(chunk.toString()); });
+    this.reader.reset();
+    this.process.stdout.on('data', (chunk: Buffer) => { if (this.process === child) this.consume(chunk); });
     this.process.stderr.on('data', (chunk: Buffer) => console.warn('[ClaudeThreads] Codex app-server:', chunk.toString().trim()));
     this.process.on('error', (error) => { if (this.process === child) this.failAll(error); });
     this.process.on('exit', (code) => {
@@ -263,7 +297,7 @@ export class CodexSession {
     let result: any;
     if (savedCodexThread) {
       try {
-        result = await this.request('thread/resume', {
+        const resumeParams = {
           threadId: savedCodexThread,
           cwd: options.cwd,
           runtimeWorkspaceRoots: options.additionalDirectories ?? [options.cwd],
@@ -273,8 +307,22 @@ export class CodexSession {
           sandbox: options.codex?.enforceReadOnly ? 'read-only' : options.codex?.sandbox ?? resolveCodexPermissions(options.permissionMode).sandbox,
           config: threadConfig,
           ...codexResumeInstructions(options),
-        });
+        };
+        // This client only reads thread.id/model; skip hydrating the full turn history.
+        if (this.excludeTurnsRejected) {
+          result = await this.request('thread/resume', resumeParams);
+        } else {
+          try {
+            result = await this.request('thread/resume', { ...resumeParams, excludeTurns: true });
+          } catch (error) {
+            if (!isExcludeTurnsRejection(error)) throw error;
+            this.excludeTurnsRejected = true;
+            result = await this.request('thread/resume', resumeParams);
+          }
+        }
       } catch (error) {
+        // Falling back to thread/start would silently drop the user's conversation context.
+        if (error instanceof CodexLineOverflowError) throw error;
         this.resumeFallbackPending = true;
         console.warn('[ClaudeThreads] Could not resume Codex thread; starting a new one:', error);
       }
@@ -676,14 +724,24 @@ export class CodexSession {
     this.process?.stdin.write(`${JSON.stringify(params ? { method, params } : { method })}\n`);
   }
 
-  private consume(chunk: string): void {
-    this.buffer += chunk;
-    let index: number;
-    while ((index = this.buffer.indexOf('\n')) >= 0) {
-      const line = this.buffer.slice(0, index); this.buffer = this.buffer.slice(index + 1);
-      if (!line.trim()) continue;
-      try { this.handle(JSON.parse(line)); } catch (error) { console.warn('[ClaudeThreads] Invalid Codex app-server message:', error); }
-    }
+  private consume(chunk: string | Buffer): void {
+    this.reader.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+
+  private handleLine(line: string): void {
+    if (!line.trim()) return;
+    try { this.handle(JSON.parse(line)); } catch (error) { console.warn('[ClaudeThreads] Invalid Codex app-server message:', error); }
+  }
+
+  private handleOverflow(overflow: LineOverflow): void {
+    const error = new CodexLineOverflowError(codexLineOverflowMessage(overflow));
+    console.error('[ClaudeThreads]', error.message, 'prefix:', overflow.prefix);
+    const turnWasRunning = this._turnInFlight;
+    const callbacks = this.options?.callbacks;
+    // Reject in-flight requests with the real reason before close() fails the rest generically.
+    this.failAll(error);
+    this.close();
+    if (turnWasRunning) callbacks?.onError(error);
   }
 
   private handle(message: any): void {
