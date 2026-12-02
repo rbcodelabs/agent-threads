@@ -10781,8 +10781,21 @@ button.ct-agent-crumb:focus-visible {
   flex-shrink: 0;
 }
 .ct-run-on-priority-btn {
-  padding: 2px 8px;
+  padding: 4px 9px;
   font-size: var(--font-ui-smaller);
+  line-height: 1.2;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--interactive-normal);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+.ct-run-on-priority-btn:hover:not(:disabled) {
+  background: var(--interactive-hover);
+}
+.ct-run-on-priority-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .ct-run-on-priority-excluded-heading {
   margin: 10px 0 6px;
