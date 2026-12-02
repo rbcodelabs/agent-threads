@@ -47,10 +47,13 @@ describe('orchestratorCharter pure helpers', () => {
     expect(portfolio).toContain('view: "triage"');
     expect(portfolio).toContain('Products/Portfolio/orchestrator-ledger.md');
     expect(portfolio).toContain('[[thread:<id>|Title]]');
+    expect(portfolio).toContain('never relays Project orchestrator summaries');
+    expect(portfolio).toContain('asks the Project orchestrator to make it one click');
 
     const project = buildOrchestratorCharter({ kind: 'project', projectId: 'p1', projectName: 'Compass' });
     expect(project).toContain('Project Orchestrator for Compass');
     expect(project).toContain('Products/Compass/orchestrator-ledger.md');
+    expect(project).not.toContain('never relays Project orchestrator summaries');
   });
 
   it('gives each role accurate owner-scoped notes wording (create-then-handoff for Portfolio)', () => {

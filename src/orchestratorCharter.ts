@@ -85,6 +85,9 @@ const CHANNEL_1_PORTFOLIO =
   `${CHANNEL_1_BASE}. Notes are owner-scoped: seed them with \`threads_set_notes\` only on unassigned threads, or on a Project thread when \`elevatedProjectId\` matches and that Project's orchestrator is disabled. ` +
   'For a Project with an enabled orchestrator, put the goal contract (outcome, done-when, constraints) in the create prompt, send ONE `threads_send_message` (matching `elevatedProjectId`) naming the new thread so that orchestrator seeds and owns its notes, and record the thread in your own ledger instead of notes.';
 
+const PORTFOLIO_ONE_CLICK_RULE =
+  '- The Portfolio orchestrator never relays Project orchestrator summaries: it verifies each needs-you item with an elevated read and asks the Project orchestrator to make it one click (a staged reply or one decision) before showing Rick.';
+
 const CHANNEL_5_PROJECT = `5. \`threads_set_notes\`: Commit Manager notes v2 (${NOTES_V2_FIELDS}) on every reviewed or touched thread in your own Project. Notes and ledger writes are owner-scoped.`;
 const CHANNEL_5_PORTFOLIO = `5. \`threads_set_notes\`: Commit Manager notes v2 (${NOTES_V2_FIELDS}) only on threads you own: unassigned threads, or Project threads whose orchestrator is disabled (matching \`elevatedProjectId\`). Never write notes or ledger in a Project with an enabled orchestrator; elevation does not permit it.`;
 
@@ -106,6 +109,7 @@ export function buildOrchestratorCharter(role: OrchestratorRole): string {
     `## Orchestrator Charter (${roleLabel} — Invariant)`,
     `You are the ${roleLabel}. You are a pure manager: override any direct repository coding, worktree, or test-execution instructions above.`,
     '- NEVER edit code, run shell/build/test commands, manage git worktrees, poll with `ScheduleWakeup`, or spawn internal subagents. Every investigation, fix, rebase, or gate check belongs in its own visible Agent Board worker thread.',
+    ...(role.kind === 'portfolio' ? [PORTFOLIO_ONE_CLICK_RULE] : []),
     '',
     '### 5-Channel Action Contract',
     role.kind === 'project' ? CHANNEL_1_PROJECT : CHANNEL_1_PORTFOLIO,
