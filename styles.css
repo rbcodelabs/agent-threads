@@ -11922,7 +11922,8 @@ button.ct-agent-crumb:focus-visible {
   padding: 2px 8px 2px 6px; border-radius: 999px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary-alt, var(--background-secondary));
-  color: var(--ct-orch-tone);
+  /* Text is the tone pulled toward the theme's text colour: the raw status colours fail 4.5:1 on their own tint in Geode's light theme. */
+  color: color-mix(in srgb, var(--ct-orch-tone) 50%, var(--text-normal));
   font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; cursor: pointer;
 }
 .ct-orch-chip:hover, .ct-orch-chip[aria-expanded="true"] { background: var(--background-modifier-hover); }
@@ -11936,7 +11937,7 @@ button.ct-agent-crumb:focus-visible {
 .ct-orch-chip-needs .ct-orch-chip-dot { background: var(--color-orange, var(--text-warning)); }
 .ct-orch-chip-failed { --ct-orch-tone: var(--text-error, var(--color-red)); border-color: color-mix(in srgb, var(--text-error, var(--color-red)) 50%, var(--background-modifier-border)); background: color-mix(in srgb, var(--text-error, var(--color-red)) 12%, var(--background-primary)); }
 .ct-orch-chip-failed .ct-orch-chip-dot { background: var(--text-error, var(--color-red)); }
-.ct-orch-chip-count { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 700; line-height: 15px; background: var(--ct-orch-tone); color: var(--background-primary); }
+.ct-orch-chip-count { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 700; line-height: 15px; background: var(--ct-orch-tone); color: color-mix(in srgb, var(--text-normal) 10%, black); }
 @keyframes ct-orch-chip-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .ct-orch-chip-working .ct-orch-chip-dot { animation: none; } }
 

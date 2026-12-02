@@ -1,5 +1,5 @@
 import type { AgentHarness, RemoteDaemonConfig, StorageAllocationOptions } from './types';
-import { disposeOrchestratorChip } from './orchestratorChip';
+import { disposeOrchestratorChip, removeStrayOrchestratorPopovers } from './orchestratorChip';
 import { resolveManagedClonePaths, skillSourcesForPersistence } from './skillSourcePersistence';
 import { saveThenAck } from './remote/persistAck';
 import { DaemonMcpStatusStore } from './mcpStatus';
@@ -1734,6 +1734,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
       // gracefulShutdown wait. A guest must not survive that long past unload.
       this.register(() => this.agentBrowser?.destroy());
       // The orchestrator chip's popover lives on <body>; a reload must not leave the old generation's nodes behind.
+      removeStrayOrchestratorPopovers();
       this.register(() => disposeOrchestratorChip());
       // Pages saved by browser_save_page are scratch files in the OS temp dir.
       this.register(() => this.saveSinkModule().removeAllSavedPagesSync());

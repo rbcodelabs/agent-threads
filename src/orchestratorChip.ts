@@ -104,6 +104,19 @@ let scrim: HTMLElement | null = null;
 let active: Active | null = null;
 let teardownListeners: (() => void) | null = null;
 let suppressClickUntil = 0;
+/** True for the click that finishes a mouse press which already activated a chip. Keyboard (detail 0) and touch clicks never match. */
+const completesMousePress = (e: Event): boolean =>
+  Date.now() < suppressClickUntil && ((e as PointerEvent).pointerType === 'mouse' || (e as MouseEvent).detail > 0);
+const focusPopoverIfOpen = (): void => {
+  if (!active || !pop || pop.hidden || pop.contains(pop.ownerDocument.activeElement)) return;
+  (pop.querySelector<HTMLElement>('button:not(:disabled)') ?? pop).focus({ preventScroll: true });
+};
+/** Disables buttons without dropping keyboard focus to <body>: focus moves to the dialog first if it sits on one of them. */
+function disableButtons(buttons: Iterable<HTMLButtonElement>, disabled = true): void {
+  const list = Array.from(buttons);
+  if (disabled && pop && list.some(b => b === pop?.ownerDocument.activeElement)) pop.focus({ preventScroll: true });
+  for (const b of list) b.disabled = disabled;
+}
 /** Action buttons of a prompt that just replaced another stay inert until this time (a double click must not reach the next prompt). */
 let actionsLockedUntil = 0;
 const ACTION_SETTLE_MS = 500;
@@ -134,8 +147,10 @@ export function renderOrchestratorChip(parent: HTMLElement, spec: OrchestratorCh
   }
 
   const activate = (): void => {
-    if (!opens) { deps.openThread(spec.thread.id); return; }
-    if (active?.chip === chip) closePopover(true);
+    // Resolved against the live state at press time: a coalesced re-render may not have replaced this (stale) chip yet.
+    const nowOpens = chipOpensPopover(deriveChipState(liveChipFlags(deps.manager, spec.thread)).state);
+    if (!nowOpens) { deps.openThread(spec.thread.id); return; }
+    if (active?.chip === chip || (active && active.key === spec.key && active.deps.viewId === deps.viewId)) closePopover(true);
     else openPopover(chip, spec, deps);
   };
   if (opens) {
@@ -144,15 +159,17 @@ export function renderOrchestratorChip(parent: HTMLElement, spec: OrchestratorCh
     chip.setAttribute('aria-controls', POP_ID);
   }
   // Both views rebuild every chip on each state event, so a render between mousedown and mouseup would swallow the click.
-  // A mouse press therefore activates immediately and the click that follows it (on whatever element survived) is dropped.
+  // A mouse press therefore activates immediately; only the click that COMPLETES that press (a mouse click) is then dropped.
   chip.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     suppressClickUntil = Date.now() + 600;
     activate();
   });
+  // Keep the focus the popover just took: the browser's own mousedown focus (or blur to <body>) would otherwise land after it.
+  chip.addEventListener('mousedown', e => { if (opens && e.button === 0) e.preventDefault(); });
   chip.addEventListener('click', e => {
     e.stopPropagation();
-    if (Date.now() < suppressClickUntil) { suppressClickUntil = 0; return; }
+    if (completesMousePress(e)) { suppressClickUntil = 0; focusPopoverIfOpen(); return; }
     activate();
   });
 
@@ -242,7 +259,7 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
               guard: {
                 getPending: () => manager.getPendingPermission(thread.id),
                 onStale: () => { if (active) active.signature = ''; refreshContent(); },
-                setBusy: busy => { for (const b of Array.from(container.querySelectorAll('button'))) b.disabled = busy; },
+                setBusy: busy => disableButtons(Array.from(container.querySelectorAll('button')), busy),
               },
             });
             // What cannot be seen in full is not approved blind: Deny stays, approving happens in the thread (same rule as the dock tray).
@@ -273,12 +290,12 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
                 e.stopPropagation();
                 // One answer only: every option goes busy at once, and a question that was settled meanwhile must not fall into
                 // questionActions' "restored" path, which would post the answer as a chat message.
-                for (const b of buttons) b.disabled = true;
+                disableButtons(buttons);
                 if (!manager.hasPendingQuestion(thread.id)) { if (active) active.signature = ''; refreshContent(); return; }
                 try {
                   answerPendingQuestions(questionAnswerDeps(manager as ThreadManager, () => deps.saveSettings()), thread.id, questions, { [q.id ?? q.question]: option.label });
                 } catch (err) {
-                  for (const b of buttons) b.disabled = false;
+                  disableButtons(buttons, false);
                   console.error('[claude-threads] failed to answer orchestrator question:', err);
                 }
               });
@@ -354,8 +371,8 @@ function applyActionLock(): void {
   const remaining = actionsLockedUntil - Date.now();
   if (remaining <= 0) return;
   const locked = Array.from(pop.querySelectorAll<HTMLButtonElement>('.ct-orch-pop-actions button')).filter(b => !b.classList.contains('ct-orch-pop-open') && !b.classList.contains('ct-orch-pop-handoff'));
-  for (const b of locked) b.disabled = true;
-  setTimeout(() => { for (const b of locked) if (b.isConnected) b.disabled = false; }, remaining + 20);
+  disableButtons(locked);
+  setTimeout(() => { disableButtons(locked.filter(b => b.isConnected), false); }, remaining + 20);
 }
 
 function openActiveThread(): void {
@@ -394,7 +411,7 @@ function installListeners(doc: Document): void {
   const onClick = (e: Event) => {
     if (!active || !pop) return;
     // The click that completes a mouse press which already toggled the popover may land on whatever replaced the chip: not an outside click.
-    if (Date.now() < suppressClickUntil) return;
+    if (completesMousePress(e)) return;
     const target = e.target as Node;
     if (pop.contains(target) || active.chip.contains(target)) return;
     closePopover(false);
@@ -403,7 +420,9 @@ function installListeners(doc: Document): void {
     if (!active || !pop) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePopover(true); return; }
     if (e.key !== 'Tab') return;
-    const order = [active.chip, ...Array.from(pop.querySelectorAll<HTMLElement>('button'))];
+    const order = [active.chip, ...Array.from(pop.querySelectorAll<HTMLElement>('button:not(:disabled)'))];
+    // Focus parked on the dialog itself (after an answer disabled the button that held it): Tab enters the list, Shift+Tab goes back to the chip.
+    if (doc.activeElement === pop) { e.preventDefault(); (e.shiftKey ? order[0] : (order[1] ?? order[0])).focus(); return; }
     const index = order.indexOf(doc.activeElement as HTMLElement);
     if (index === -1) return;
     const next = e.shiftKey ? index - 1 : index + 1;
@@ -448,6 +467,12 @@ export function disposeOrchestratorChip(): void {
   closePopover(false);
   pop?.remove(); scrim?.remove();
   pop = null; scrim = null;
+  removeStrayOrchestratorPopovers();
+}
+
+/** Removes any popover/scrim nodes left in <body> by another generation of this module (plugin reload). */
+export function removeStrayOrchestratorPopovers(doc: Document = document): void {
+  doc.querySelectorAll(`#${POP_ID}, .ct-orch-scrim`).forEach(el => el.remove());
 }
 
 export const resetOrchestratorChipForTests = disposeOrchestratorChip;

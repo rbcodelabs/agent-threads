@@ -209,7 +209,7 @@ test.describe('orchestrator chip — Agents list', () => {
     await setState(page, HIP, { error: 'boom' });
     const dot = hipChip(page).locator('.ct-orch-chip-dot');
     await expect(dot).toHaveCSS('background-color', 'rgb(224, 108, 117)');
-    await expect(hipChip(page)).toHaveCSS('color', /rgb\(/);
+    await expect(hipChip(page)).toHaveCSS('color', /^(rgb\(|color\(srgb )/);
     await hipChip(page).click();
     await expect(page.locator('.ct-orch-pop-kind-failed')).toBeVisible();
   });

@@ -7,7 +7,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../src/ClaudeSession', () => ({ formatToolName: (n: string) => n }));
 
-import { renderOrchestratorChip, resetOrchestratorChipForTests, sweepOrchestratorPopover, closeOrchestratorPopoverFor, disposeOrchestratorChip, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
+import { renderOrchestratorChip, resetOrchestratorChipForTests, sweepOrchestratorPopover, closeOrchestratorPopoverFor, disposeOrchestratorChip, removeStrayOrchestratorPopovers, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
 import type { Thread } from '../../src/types';
 
 interface FakeState { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean; promptId?: number }
@@ -300,9 +300,9 @@ describe('orchestrator chip', () => {
     expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
     host.empty();
     const fresh = renderOrchestratorChip(host, spec, deps);
-    fresh.click(); // the click that completes the press: swallowed, popover stays open
+    fresh.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // the click that completes the press: swallowed, popover stays open
     expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
-    fresh.click(); // a later click toggles
+    fresh.click(); // a later (keyboard) click toggles
     expect(document.getElementById('ct-orch-pop')!.hidden).toBe(true);
   });
 });
@@ -342,5 +342,63 @@ describe('orchestrator chip — settle window after an answer', () => {
     host.empty();
     renderOrchestratorChip(host, spec, deps);
     expect(document.activeElement).toBe(pop);
+  });
+});
+
+describe('orchestrator chip — press, focus and stale-chip regressions', () => {
+  beforeEach(() => { resetOrchestratorChipForTests(); document.body.innerHTML = ''; });
+  const mouseDown = (el: Element) => { const e = new MouseEvent('pointerdown', { bubbles: true, button: 0 }); Object.defineProperty(e, 'pointerType', { value: 'mouse' }); el.dispatchEvent(e); };
+
+  it('R1: a keyboard click right after a mouse press is NOT swallowed', () => {
+    const { chip } = setup({ plan: true });
+    mouseDown(chip); // opens
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
+    chip.click(); // detail 0: Enter/Space, not the press's own click
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(true);
+  });
+
+  it('R2: after a mouse open focus is inside the dialog, and the completing click keeps it there', () => {
+    const { chip } = setup({ plan: true });
+    mouseDown(chip);
+    const pop = document.getElementById('ct-orch-pop')!;
+    expect(pop.contains(document.activeElement)).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(pop.contains(document.activeElement)).toBe(true);
+  });
+
+  it('R3: answering with the keyboard moves focus to the dialog instead of dropping it, and Tab/Shift+Tab still work', () => {
+    const { chip, state } = setup({ question: true }, { pendingQuestions: [{ question: 'Roll?', header: 'Q', multiSelect: false, options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }] }] } as Partial<Thread>);
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    const yes = pop.querySelector<HTMLButtonElement>('.ct-orch-pop-items button')!;
+    yes.focus();
+    state.question = true;
+    yes.click();
+    expect(yes.disabled).toBe(true);
+    expect(document.activeElement).toBe(pop);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(chip);
+    pop.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(pop.contains(document.activeElement) && document.activeElement !== pop).toBe(true);
+  });
+
+  it('R4: a press on a stale idle chip opens the popover once the orchestrator needs input (state read at press time)', () => {
+    const { chip, state, openThread } = setup({});
+    state.plan = true; // the coalesced re-render has not replaced the chip yet
+    mouseDown(chip);
+    expect(openThread).not.toHaveBeenCalled();
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
+  });
+
+  it('D10: strays from a previous generation are removed on load and on unload', () => {
+    for (let i = 0; i < 2; i++) { const d = document.createElement('div'); d.id = 'ct-orch-pop'; document.body.appendChild(d); }
+    const scrim = document.createElement('div'); scrim.className = 'ct-orch-scrim'; document.body.appendChild(scrim);
+    removeStrayOrchestratorPopovers();
+    expect(document.querySelectorAll('#ct-orch-pop, .ct-orch-scrim').length).toBe(0);
+    const d = document.createElement('div'); d.className = 'ct-orch-scrim'; document.body.appendChild(d);
+    disposeOrchestratorChip();
+    expect(document.querySelectorAll('.ct-orch-scrim').length).toBe(0);
   });
 });
