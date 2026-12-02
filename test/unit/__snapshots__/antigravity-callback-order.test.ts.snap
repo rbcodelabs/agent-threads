@@ -1,0 +1,64 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`AntigravitySession callback order (characterization) > 1.5.8 post-ACP wakeup 1`] = `
+[
+  "toolUse sub-call-1 Agent",
+  "toolResult sub-call-1 success",
+  "taskStarted child-sub-1",
+  "message "" [sub-call-1]",
+  "token "Waiting on Auth Researcher."",
+  "usage",
+  "message "Waiting on Auth Researcher." []",
+  "taskProgress child-sub-1",
+  "taskNotification child-sub-1 completed",
+  "token "Applying fix now."",
+  "toolUse wake-edit-1 Edit",
+  "filesEdited /repo/src/auth.ts",
+  "toolResult wake-edit-1 success",
+  "message "Applying fix now." [wake-edit-1]",
+  "token "Auth fix complete."",
+  "message "Auth fix complete." []",
+  "done null",
+]
+`;
+
+exports[`AntigravitySession callback order (characterization) > 1.5.11 out-of-turn wakeup 1`] = `
+[
+  "token "Daemon schedule armed."",
+  "usage",
+  "message "Daemon schedule armed." []",
+  "done null",
+  "token "  Checking scheduled CI status."",
+  "toolUse call_daemon_check_1 Read",
+  "toolResult call_daemon_check_1 success",
+  "message "  Checking scheduled CI status." [call_daemon_check_1]",
+  "token "  Scheduled check passed."",
+  "message "  Scheduled check passed." []",
+  "done null",
+]
+`;
+
+exports[`AntigravitySession callback order (characterization) > edit turn with a permission prompt 1`] = `
+[
+  "toolUse call_14812745997551877434 Write",
+  "permission Antigravity: Write",
+  "filesEdited /work/project/hello.txt",
+  "toolResult call_14812745997551877434 success",
+  "message "" [call_14812745997551877434]",
+  "token "Created the file."",
+  "usage",
+  "message "Created the file." []",
+  "done null",
+]
+`;
+
+exports[`AntigravitySession callback order (characterization) > plain text turn 1`] = `
+[
+  "thinking "Initial concern is file creation, verify…"",
+  "token "Hello "",
+  "token "from Antigravity."",
+  "usage",
+  "message "Hello from Antigravity." []",
+  "done null",
+]
+`;
