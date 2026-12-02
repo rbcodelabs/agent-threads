@@ -570,8 +570,9 @@ export class AntigravitySession {
   private loading = false;
   /** True from `start()` (or mid-session permission respawn) until the handshake completes. */
   private starting = false;
-  private spawnedWithSkipPermissions = false;
-  private restartForPermissionFlagPending = false;
+  /** `buildLaunchArgs(...)` of the running child, NUL-joined; a different wanted key means the agent must relaunch. */
+  private spawnedLaunchKey = '';
+  private relaunchPending = false;
   private restartingClient: Promise<void> | null = null;
   private replayedHistory = 0;
   private announcedTools = new Map<string, AcpToolCall>();
@@ -624,6 +625,15 @@ export class AntigravitySession {
     private brainOptions?: AntigravityBrainOptions,
   ) {}
 
+  private wantedLaunchKey(mode: HarnessPermissionMode, disallowedTools?: readonly string[]): string {
+    return this.profile.buildLaunchArgs(mode, disallowedTools).join('\0');
+  }
+
+  /** Whether the running child was launched with `--dangerously-skip-permissions` (changes how wakeups can prompt). */
+  private spawnedWithSkipPermissionsFlag(): boolean {
+    return this.spawnedLaunchKey.split('\0').includes('--dangerously-skip-permissions');
+  }
+
   get turnInFlight(): boolean { return this._turnInFlight; }
   get cwd(): string | undefined { return this.options?.cwd; }
   get hasPendingPermission(): boolean { return this.pendingPermissions.size > 0; }
@@ -651,8 +661,8 @@ export class AntigravitySession {
     this.sessionId = undefined;
     this.loading = false;
     this.starting = true;
-    this.spawnedWithSkipPermissions = false;
-    this.restartForPermissionFlagPending = false;
+    this.spawnedLaunchKey = '';
+    this.relaunchPending = false;
     this.restartingClient = null;
     this.replayedHistory = 0;
     this.bridgeCallsInFlight = 0;
@@ -731,11 +741,11 @@ export class AntigravitySession {
     const options = this.options;
     if (!options) return;
     const mode = options.permissionMode ?? 'default';
-    const skipPermissions = antigravityShouldSkipPermissions(mode, options.disallowedTools);
     const profile = this.profile;
+    const launchArgs = profile.buildLaunchArgs(mode, options.disallowedTools);
     const client = new AcpClient({
       binaryPath: this.binaryPath,
-      args: profile.buildLaunchArgs(mode, options.disallowedTools),
+      args: launchArgs,
       cwd: options.cwd,
       env: this.resolvedEnv,
       launcher: this.launcher,
@@ -744,7 +754,7 @@ export class AntigravitySession {
       label: profile.label,
     });
     this.client = client;
-    this.spawnedWithSkipPermissions = skipPermissions;
+    this.spawnedLaunchKey = launchArgs.join('\0');
     client.onNotification('session/update', (params) => this.handleSessionUpdate(params));
     client.onRequest('session/request_permission', (params) => this.handlePermissionRequest(params));
     client.onRequest('elicitation/create', (params) => this.handleElicitationCreate(params));
@@ -865,18 +875,17 @@ export class AntigravitySession {
     if (this.options) this.options.permissionMode = mode;
     if (this.closed || !this.options) return;
     const wantedMode = this.profile.sessionModeFor(mode, this.options.disallowedTools);
-    const wantedSkip = antigravityShouldSkipPermissions(mode, this.options.disallowedTools);
-    if (wantedSkip !== this.spawnedWithSkipPermissions) {
+    if (this.wantedLaunchKey(mode, this.options.disallowedTools) !== this.spawnedLaunchKey) {
       if (this._turnInFlight) {
         // Defer process respawn until the active turn settles; still apply the ACP mode immediately.
-        this.restartForPermissionFlagPending = true;
+        this.relaunchPending = true;
         if (wantedMode !== this.currentMode) await this.setAgentMode(wantedMode);
         return;
       }
       await this.ensurePermissionFlagSynced();
       return;
     }
-    this.restartForPermissionFlagPending = false;
+    this.relaunchPending = false;
     if (wantedMode !== this.currentMode) await this.setAgentMode(wantedMode);
   }
 
@@ -889,13 +898,12 @@ export class AntigravitySession {
     const run = (async () => {
       while (!this.closed && this.options && this.sessionId) {
         const currentMode = this.options.permissionMode ?? 'default';
-        const wantedSkip = antigravityShouldSkipPermissions(currentMode, this.options.disallowedTools);
-        if (wantedSkip === this.spawnedWithSkipPermissions) {
+        if (this.wantedLaunchKey(currentMode, this.options.disallowedTools) === this.spawnedLaunchKey) {
           const wantedMode = this.profile.sessionModeFor(currentMode, this.options.disallowedTools);
           if (wantedMode !== this.currentMode) await this.setAgentMode(wantedMode);
           break;
         }
-        this.restartForPermissionFlagPending = false;
+        this.relaunchPending = false;
         const resumeId = this.sessionId;
         const oldClient = this.client;
         this.client = null;
@@ -928,10 +936,10 @@ export class AntigravitySession {
       this.queuedTurns.push({ text, images, userMessageUuid });
       return;
     }
-    const wantedSkip = this.options
-      ? antigravityShouldSkipPermissions(this.options.permissionMode ?? 'default', this.options.disallowedTools)
-      : this.spawnedWithSkipPermissions;
-    if (this.restartForPermissionFlagPending || wantedSkip !== this.spawnedWithSkipPermissions) {
+    const wantedKey = this.options
+      ? this.wantedLaunchKey(this.options.permissionMode ?? 'default', this.options.disallowedTools)
+      : this.spawnedLaunchKey;
+    if (this.relaunchPending || wantedKey !== this.spawnedLaunchKey) {
       this.queuedTurns.push({ text, images, userMessageUuid });
       void this.ensurePermissionFlagSynced().catch((error) => {
         if (!this.closed) this.options?.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
@@ -1467,8 +1475,8 @@ export class AntigravitySession {
 
   private maybeSyncPermissionFlagAfterTurn(callbacks: SessionCallbacks): boolean {
     if (this.closed || !this.options) return false;
-    const wantedSkip = antigravityShouldSkipPermissions(this.options.permissionMode ?? 'default', this.options.disallowedTools);
-    if (!this.restartForPermissionFlagPending && wantedSkip === this.spawnedWithSkipPermissions) return false;
+    const wantedKey = this.wantedLaunchKey(this.options.permissionMode ?? 'default', this.options.disallowedTools);
+    if (!this.relaunchPending && wantedKey === this.spawnedLaunchKey) return false;
     void this.ensurePermissionFlagSynced().catch((error) => {
       if (!this.closed) callbacks.onError(error instanceof Error ? error : new Error(String(error)));
     });
@@ -1594,7 +1602,7 @@ export class AntigravitySession {
 
   private refreshWakeupToolStallDeadline(): void {
     if (
-      this.spawnedWithSkipPermissions ||
+      this.spawnedWithSkipPermissionsFlag() ||
       this.outOfTurnAcpSupported ||
       this.acpPromptInFlight ||
       this.pendingPermissions.size > 0 ||
@@ -1666,7 +1674,7 @@ export class AntigravitySession {
     this.syncOutOfTurnTimer();
     if (
       !this.outOfTurnAcpSupported &&
-      !this.spawnedWithSkipPermissions &&
+      !this.spawnedWithSkipPermissionsFlag() &&
       this.wakeupToolStallDeadlineMs > 0 &&
       this.bridgeCallsInFlight === 0 &&
       this.pendingPermissions.size === 0 &&
