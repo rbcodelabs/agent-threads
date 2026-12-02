@@ -54,7 +54,7 @@ const OUTSIDE_DIR = path.join(os.homedir(), '.codex-probe-outside');
 
 // ── Scrubbing ───────────────────────────────────────────────────────────────
 
-const SECRET_KEYS = /^(account_?id|chatgpt_?account_?id|user_?id|organization_?id|org_?id|workspace_?id|email|accessToken|access_token|refresh_token|id_token|authorization|apiKey|api_key|token|secret|password|cookie)$/i;
+const SECRET_KEYS = /^(account_?id|chatgpt_?account_?id|user_?id|organization_?id|org_?id|workspace_?id|email|accessToken|access_token|refresh_token|id_token|authorization|apiKey|api_key|token|secret|password|cookie|balance|lifetimeTokens|installationId|environmentId)$/i;
 const MAX_STRING = 600;
 
 export function scrubString(value: string): string {
@@ -63,6 +63,7 @@ export function scrubString(value: string): string {
   if (USER) text = text.replace(new RegExp(`\\b${USER}\\b`, 'g'), 'USER');
   text = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'user@example.com');
   text = text.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '<JWT>');
+  text = text.replace(/(Credits:\*\* )[0-9.]+/g, '$1<SCRUBBED>');
   text = text.replace(/\b(sk|rk|pk)-[A-Za-z0-9_-]{12,}/g, '<API-KEY>');
   text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi, '$1 <TOKEN>');
   return text;
@@ -431,7 +432,27 @@ const ACP_SCENARIOS: Record<string, () => Promise<unknown>> = {
       promptText: 'Run exactly: curl -sS -m 8 -o /dev/null -w "%{http_code}" https://example.com . Report the result or the exact error.',
     });
   },
+  k_network_env: async () => {
+    // codex-acp 2.x ignores argv config flags; its documented config channel is the CODEX_CONFIG env JSON.
+    await acpRun({
+      name: 'k_network_env',
+      mode: 'workspace-write',
+      env: { CODEX_CONFIG: JSON.stringify({ sandbox_workspace_write: { network_access: true } }) },
+      permission: 'reject',
+      promptText: 'Run exactly: curl -sS -m 8 -o /dev/null -w "%{http_code}" https://example.com . Report the result or the exact error.',
+    });
+  },
+  k_network_profile: async () => {
+    // Needs --config-toml with a `[permissions.netdev]` profile (see docs/spikes/codex-acp-gap-matrix.md for the exact text).
+    await acpRun({
+      name: 'k_network_profile',
+      mode: 'permission-profile:netdev',
+      permission: 'reject',
+      promptText: 'Run exactly: curl -sS -m 8 -o /dev/null -w "%{http_code}" https://example.com . Report the result or the exact error.',
+    });
+  },
   k_network_on: async () => {
+    // `-c` is what the deprecated Rust codex-acp 0.x takes; 2.x ignores it (kept to record that).
     await acpRun({
       name: 'k_network_on',
       mode: 'workspace-write',
@@ -534,7 +555,7 @@ const APP_SCENARIOS: Record<string, () => Promise<unknown>> = {
         await wire.request('model/list', { limit: 100 }, 15000);
         await wire.request('thread/list', { limit: 5 }, 15000);
         await wire.request('account/usage/read', {}, 15000);
-        await wire.request('thread/settings/update', { threadId, collaborationMode: { mode: 'plan', settings: { model: null, reasoning_effort: null, developer_instructions: null } } }, 15000);
+        await wire.request('thread/settings/update', { threadId, collaborationMode: { mode: 'plan', settings: { model: 'gpt-6-luna', reasoning_effort: null, developer_instructions: null } } }, 15000);
       },
     });
   },
@@ -560,7 +581,8 @@ const APP_SCENARIOS: Record<string, () => Promise<unknown>> = {
     const http_ = await startHttpMcp(httpCalls);
     await appRun({
       name: 'e_mcp',
-      approvalPolicy: 'never',
+      // `never` makes Codex refuse every MCP call that needs approval; on-request lets the elicitation handler accept it.
+      approvalPolicy: 'on-request',
       config: {
         mcp_servers: {
           probe_stdio: { command: 'node', args: [MCP_SERVER], env: { PROBE_MCP_LOG: stdioLog, PROBE_MCP_NAME: 'probe_stdio' } },
@@ -636,7 +658,7 @@ if (codexHome !== 'inherit') {
   fs.mkdirSync(codexHome, { recursive: true });
   const auth = path.join(codexHome, 'auth.json');
   if (!fs.existsSync(auth)) fs.symlinkSync(path.join(os.homedir(), '.codex', 'auth.json'), auth);
-  fs.writeFileSync(path.join(codexHome, 'config.toml'), '# probe: intentionally empty so the user config does not leak into captures\n');
+  fs.writeFileSync(path.join(codexHome, 'config.toml'), `# probe: intentionally minimal so the user config does not leak into captures\n${arg('config-toml') ?? ''}\n`);
 }
 console.log(`transport=${transport} bin=${bin} out=${outDir} scenarios=${names.join(',')}`);
 for (const name of names) {

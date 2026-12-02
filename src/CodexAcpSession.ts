@@ -3,20 +3,20 @@
  * setting (see HarnessFactory): the thread, its `agentHarness === 'codex'`, persistence and UI are unchanged; only the
  * transport differs. The user supplies the `codex-acp` binary (never bundled, no daemon-image pin).
  *
- * Everything pure lives in `CodexAcpProfile`. This class adds only the three things the profile cannot express:
+ * Everything pure lives in `CodexAcpProfile`. This class adds only what needs session state:
  * - Plan mode is a second ACP setting (`collaboration_mode` config option), applied wherever the ACP mode is.
- * - The explicit per-thread network opt-in (`setNetworkAccessEnabled`) is a launch `-c` override, so toggling it
- *   relaunches the child through the base's existing relaunch-on-launch-arg-change path.
+ * - The explicit per-thread network opt-in (`setNetworkAccessEnabled`) selects a user-defined Codex permission profile
+ *   as the ACP mode; ACP has no network switch (docs/spikes/codex-acp-gap-matrix.md, area 1).
  * - Host-tool bridge calls are recognised from `rawInput.{server,tool}` (Codex MCP tool calls carry no `name`), so a
  *   bridged host tool is approved by the bridge once instead of prompting twice.
  *
  * The gaps this spike measured (usage and rate limits, subagent cards, structured plan card, compaction events) are
- * deliberately NOT papered over here; they are scored in docs/spikes/codex-acp-gap-matrix.md.
+ * deliberately NOT papered over here; they are scored in the gap matrix.
  */
 import { AcpSession } from './AcpSession';
 import type { AcpLauncher } from './AcpClient';
 import type { AcpToolCall } from './acpTools';
-import { codexAcpCollaborationModeFor, createCodexAcpProfile } from './CodexAcpProfile';
+import { CODEX_ACP_NETWORK_MODE, CODEX_ACP_NETWORK_PROFILE, codexAcpCollaborationModeFor, createCodexAcpProfile, type CodexAcpProfileState } from './CodexAcpProfile';
 import { OPENCODE_HOST_TOOLS_SERVER } from './OpenCodeHostTools';
 import type { HarnessPermissionMode, HarnessSessionOptions } from './HarnessSession';
 
@@ -24,53 +24,49 @@ import type { HarnessPermissionMode, HarnessSessionOptions } from './HarnessSess
 export const CODEX_ACP_DEFAULT_BINARY = 'codex-acp';
 
 export class CodexAcpSession extends AcpSession {
-  private networkAccess = false;
+  /** Shared with the profile (it is built before `this` exists), read on every mode decision. */
+  private readonly state: CodexAcpProfileState;
   private collaborationMode: 'plan' | 'default' | undefined;
 
   constructor(binaryPath: string = CODEX_ACP_DEFAULT_BINARY, launcher?: AcpLauncher, startTimeoutMs?: number) {
-    // The profile reads the live opt-in through a shared cell: `this` is not available before `super`.
-    const cell = { enabled: false };
-    super(createCodexAcpProfile(() => cell.enabled), binaryPath, launcher, startTimeoutMs);
-    this.networkCell = cell;
+    const state: CodexAcpProfileState = { networkAccess: false, networkProfileAvailable: false };
+    super(createCodexAcpProfile(state), binaryPath, launcher, startTimeoutMs);
+    this.state = state;
   }
 
-  private readonly networkCell: { enabled: boolean };
-
   override async start(options: HarnessSessionOptions): Promise<void> {
-    this.networkAccess = options.codex?.networkAccessEnabled === true;
-    this.networkCell.enabled = this.networkAccess;
+    this.state.networkAccess = options.codex?.networkAccessEnabled === true;
+    this.state.networkProfileAvailable = false;
     this.collaborationMode = undefined;
     await super.start(options);
   }
 
-  /** Codex only: the explicit per-thread network opt-in. ACP has no method for it, so a change relaunches the child. */
+  /** Codex only: the explicit per-thread network opt-in. Reselects the ACP mode; no relaunch, no wire method for it. */
   async setNetworkAccessEnabled(enabled: boolean): Promise<void> {
     if (this.options?.codex) this.options.codex.networkAccessEnabled = enabled;
-    if (enabled === this.networkAccess) return;
-    this.networkAccess = enabled;
-    this.networkCell.enabled = enabled;
+    if (enabled === this.state.networkAccess) return;
+    this.state.networkAccess = enabled;
     if (this.closed || !this.options || !this.sessionId) return;
-    // The base compares the wanted launch key with the running child's: it defers the relaunch until the turn ends.
+    if (enabled && !this.state.networkProfileAvailable) {
+      console.warn(`[ClaudeThreads] Codex over ACP has no network switch. Define a [permissions.${CODEX_ACP_NETWORK_PROFILE}] profile with network.enabled = true in your Codex config to allow network access.`);
+    }
     await this.setPermissionMode(this.options.permissionMode ?? 'default');
   }
 
-  /** Apply the ACP mode and, separately, Codex's collaboration mode (Plan is not an ACP mode). */
-  protected override async setAgentMode(modeId: string): Promise<void> {
-    await super.setAgentMode(modeId);
-    await this.syncCollaborationMode();
-  }
-
   protected override async applyInitialSettings(setup: any): Promise<void> {
+    const modes: Array<{ id?: string }> = Array.isArray(setup?.modes?.availableModes) ? setup.modes.availableModes : [];
+    this.state.networkProfileAvailable = modes.some((mode) => mode.id === CODEX_ACP_NETWORK_MODE);
     await super.applyInitialSettings(setup);
     await this.syncCollaborationMode(setup);
   }
 
   override async setPermissionMode(mode: HarnessPermissionMode): Promise<void> {
     await super.setPermissionMode(mode);
-    // `super` only calls `setAgentMode` when the ACP mode changes; default to plan flips collaboration alone.
+    // The base only issues `session/set_mode` when the ACP mode changed; default to plan flips collaboration alone.
     await this.syncCollaborationMode();
   }
 
+  /** Plan is not an ACP mode: it is the `collaboration_mode` config option, set separately from `session/set_mode`. */
   private async syncCollaborationMode(setup?: any): Promise<void> {
     if (!this.client || !this.sessionId || !this.options) return;
     const wanted = codexAcpCollaborationModeFor(this.options.permissionMode ?? 'default');

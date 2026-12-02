@@ -12,9 +12,14 @@
  *   (`session/set_config_option`), see `codexAcpCollaborationModeFor`.
  * - The plan hand-off arrives as a `session/request_permission` with `toolCall.kind: 'switch_mode'` and the plan in
  *   `rawInput.plan`; the shared ACP permission mapper would auto-allow that kind, so this profile never does.
+ * - There is no network switch. The four built-in modes hard-code `networkAccess: false` (except full access), and
+ *   codex-acp 2.x ignores argv `-c` flags and `CODEX_CONFIG` for the sandbox. The only working per-session opt-in seen on
+ *   the wire is a USER-DEFINED Codex permission profile (`[permissions.<name>]` in config.toml) that codex-acp offers as
+ *   the mode `permission-profile:<name>` (k_network_profile.jsonl: curl 200 where workspace-write gave DNS failure).
  * - MCP tool calls are `tool_call` with `kind: 'execute'`, no `name`, and `rawInput: { server, tool, arguments }`.
  */
 import type { AcpAgentProfile, AcpModelInfo } from './AcpAgentProfile';
+import type { AskQuestion } from './types';
 import { ACP_EDIT_KINDS, acpDiffDetail, acpEditedPaths, defaultAcpToolSummary, firstSummaryLine, type AcpToolCall } from './acpTools';
 import { resolveAcpPermission } from './acpPermissions';
 import { acpContextUsage, acpTurnTokens } from './acpUsage';
@@ -56,12 +61,28 @@ export function codexAcpCollaborationModeFor(mode: HarnessPermissionMode): 'plan
 }
 
 /**
- * Launch argv. Network access has no ACP method or config option (the probe's `nonexistent` option check and the
- * advertised `configOptions` show only model, reasoning_effort, mode, collaboration_mode), so the explicit per-thread
- * network opt-in is a Codex `-c` override on the child process; changing it relaunches the agent.
+ * Mode id of the user-defined Codex permission profile that grants network access on top of the workspace sandbox.
+ * The plugin cannot create it (it lives in the user's Codex config), so network opt-in works only where the user has
+ * defined a profile with this name; `CodexAcpSession` reports it as unavailable otherwise.
  */
-export function codexAcpLaunchArgs(networkAccessEnabled: boolean): string[] {
-  return networkAccessEnabled ? ['-c', 'sandbox_workspace_write.network_access=true'] : [];
+export const CODEX_ACP_NETWORK_PROFILE = 'agent-threads-network';
+export const CODEX_ACP_NETWORK_MODE = `permission-profile:${CODEX_ACP_NETWORK_PROFILE}`;
+
+/** Live per-session state the profile reads at call time (the profile object is created before the session exists). */
+export interface CodexAcpProfileState {
+  /** The thread's explicit network opt-in (`setNetworkAccessEnabled`). */
+  networkAccess: boolean;
+  /** Whether `session/new` offered `CODEX_ACP_NETWORK_MODE`. */
+  networkProfileAvailable: boolean;
+}
+
+/**
+ * The ACP mode to select, including the network opt-in. Network applies only where the sandbox is `workspace-write`
+ * (the read-only modes stay offline, as on the app-server) and only when the user's profile exists.
+ */
+export function codexAcpSelectedMode(mode: HarnessPermissionMode, disallowedTools: readonly string[] | undefined, state: CodexAcpProfileState): string {
+  const base = codexAcpModeFor(mode, disallowedTools);
+  return base === 'workspace-write' && state.networkAccess && state.networkProfileAvailable ? CODEX_ACP_NETWORK_MODE : base;
 }
 
 /** ACP permission for one request: Codex's plan hand-off (`switch_mode`) always reaches the user. */
@@ -113,6 +134,92 @@ export function codexAcpPermissionDetail(tool: AcpToolCall): string {
   return diff ? `${summary}\n\n${diff}` : summary;
 }
 
+// ── Structured questions (`elicitation/create`) ──────────────────────────────
+
+export interface CodexElicitationField {
+  id: string;
+  /** Option labels paired with the schema `const` the reply must carry. */
+  options: Array<{ label: string; constValue: string }>;
+  /** `const` of the trailing "None of the above" entry Codex adds when it allows a free-form answer. */
+  otherConst?: string;
+  /** Key of the paired `role: user_note` string property that carries the free-form text. */
+  noteKey?: string;
+  askQuestion: AskQuestion;
+}
+
+/**
+ * Parse Codex's `elicitation/create` form (its `request_user_input` tool) into question cards. Recorded shape
+ * (h_question.jsonl): one `oneOf` property per question plus a `<id>_note` string property tagged
+ * `_meta.codex.role: 'user_note'`; `_meta.codex.isOther` adds a trailing "None of the above" option. Returns null for
+ * anything else (url mode, non-question forms) so the session declines it.
+ */
+export function parseCodexElicitation(params: any): CodexElicitationField[] | null {
+  if (!params || (params.mode !== undefined && params.mode !== 'form')) return null;
+  const properties = params.requestedSchema?.properties;
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties)) return null;
+  const entries = Object.entries<any>(properties);
+  const noteKeyFor = new Map<string, string>();
+  for (const [key, prop] of entries) {
+    const meta = prop?._meta?.codex;
+    if (meta?.role === 'user_note' && typeof meta.questionId === 'string') noteKeyFor.set(meta.questionId, key);
+  }
+  const fields: CodexElicitationField[] = [];
+  for (const [key, prop] of entries) {
+    if (!prop || typeof prop !== 'object') return null;
+    if (prop._meta?.codex?.role === 'user_note') continue;
+    const choices: any[] = Array.isArray(prop.oneOf) ? prop.oneOf : Array.isArray(prop.anyOf) ? prop.anyOf : [];
+    if (choices.length === 0 && prop.type !== 'string') return null;
+    const allowOther = prop._meta?.codex?.isOther === true || choices.length === 0;
+    const all = choices
+      .filter((choice) => choice && choice.const !== undefined && choice.const !== null)
+      .map((choice) => ({
+        constValue: String(choice.const),
+        label: typeof choice.title === 'string' && choice.title.trim() ? choice.title : String(choice.const),
+        description: typeof choice.description === 'string' ? choice.description : '',
+      }));
+    const otherConst = prop._meta?.codex?.isOther === true && all.length > 0 ? all[all.length - 1].constValue : undefined;
+    const real = otherConst === undefined ? all : all.slice(0, -1);
+    const question = [prop.title, prop.description].find((text) => typeof text === 'string' && text.trim()) ?? key;
+    fields.push({
+      id: key,
+      options: real.map(({ label, constValue }) => ({ label, constValue })),
+      otherConst,
+      noteKey: noteKeyFor.get(key),
+      askQuestion: {
+        id: key,
+        question: String(question).trim(),
+        header: '',
+        options: real.map(({ label, description }) => ({ label, description })),
+        multiSelect: false,
+        allowOther,
+        isSecret: prop._meta?.codex?.isSecret === true,
+        source: 'codex',
+        ...(typeof params.toolCallId === 'string' ? { requestItemId: params.toolCallId } : {}),
+      },
+    });
+  }
+  return fields.length > 0 ? fields : null;
+}
+
+/** Build the `elicitation/create` result from `onAskUserQuestion` answers. An empty answers map means cancelled. */
+export function buildCodexElicitationReply(fields: readonly CodexElicitationField[], answers: Record<string, string>): Record<string, unknown> {
+  if (!answers || Object.keys(answers).length === 0) return { action: 'cancel' };
+  const content: Record<string, unknown> = {};
+  for (const field of fields) {
+    const raw = (answers[field.id] ?? answers[field.askQuestion.question] ?? '').trim();
+    if (!raw) continue;
+    if (field.options.length === 0) { content[field.id] = raw; continue; }
+    const match = field.options.find((option) => option.label === raw);
+    if (match) { content[field.id] = match.constValue; continue; }
+    // A free-form answer: select the "None of the above" entry and carry the text in the paired note.
+    if (field.otherConst !== undefined) {
+      content[field.id] = field.otherConst;
+      if (field.noteKey) content[field.noteKey] = raw;
+    }
+  }
+  return { action: 'accept', content };
+}
+
 /** The live model catalog out of `session/new` / `session/load`. Ids carry the effort, e.g. `gpt-6-luna[low]`. */
 export function codexAcpModels(setup: any): AcpModelInfo[] {
   const models: any[] = Array.isArray(setup?.models?.availableModels) ? setup.models.availableModels : [];
@@ -122,10 +229,9 @@ export function codexAcpModels(setup: any): AcpModelInfo[] {
 }
 
 /**
- * `networkAccessEnabled` is read at launch time, so the same profile object follows the session's live opt-in
- * (`CodexAcpSession.setNetworkAccessEnabled` relaunches when it changes).
+ * `state` is read on every call, so one profile object follows the session's live network opt-in.
  */
-export function createCodexAcpProfile(networkAccessEnabled: () => boolean = () => false): AcpAgentProfile {
+export function createCodexAcpProfile(state: CodexAcpProfileState = { networkAccess: false, networkProfileAvailable: false }): AcpAgentProfile {
   return {
     harness: 'codex',
     label: 'Codex (ACP)',
@@ -140,8 +246,9 @@ export function createCodexAcpProfile(networkAccessEnabled: () => boolean = () =
       elicitation: { form: {} },
     },
     compatibilityHint: ` The spike is verified against codex-acp ${CODEX_ACP_VERIFIED_VERSION}; check \`codex-acp --version\`.`,
-    buildLaunchArgs: () => codexAcpLaunchArgs(networkAccessEnabled()),
-    sessionModeFor: codexAcpModeFor,
+    // Nothing about Codex's sandbox can be set on the command line (see header), so the child never needs a relaunch.
+    buildLaunchArgs: () => [],
+    sessionModeFor: (mode, disallowed) => codexAcpSelectedMode(mode, disallowed, state),
     mapPermission: resolveCodexAcpPermission,
     toolName: codexAcpToolName,
     toolSummary: codexAcpToolSummary,
@@ -150,6 +257,7 @@ export function createCodexAcpProfile(networkAccessEnabled: () => boolean = () =
     isEditTool: (tool) => ACP_EDIT_KINDS.has(tool.kind ?? ''),
     parseModels: codexAcpModels,
     readHarnessOptions: (options) => ({ mcpServers: options.codex?.mcpServers, dynamicTools: options.codex?.dynamicTools }),
+    elicitation: { parse: parseCodexElicitation, buildReply: buildCodexElicitationReply },
     usage: { contextUsage: acpContextUsage, turnTokens: acpTurnTokens },
   };
 }
