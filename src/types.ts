@@ -1212,6 +1212,13 @@ export interface PluginSettings {
   worktreeRoot: string;
   /** Daemons threads can be run on (Settings -> Remote daemons). Tokens live in the keychain, not here. */
   remoteDaemons?: RemoteDaemonConfig[];
+  /**
+   * Ordered priority list of default "Run on" targets for new conversations.
+   * Entries are `RUN_ON_LOCAL_TARGET` (`':local'`) or a configured daemon id from `remoteDaemons`.
+   * `undefined` preserves legacy behavior (`This computer`).
+   * Targets omitted from a configured list are excluded from automatic fallback.
+   */
+  runOnPriority?: string[];
   /** The managed local daemon (a container on this Mac); see src/localDaemon/. */
   localDaemon?: LocalDaemonSettings;
   /** Random id of this Geode install, stamped on remote threads as `ownerClientId`. */

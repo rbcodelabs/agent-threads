@@ -10727,6 +10727,69 @@ button.ct-agent-crumb:focus-visible {
   font-size: var(--font-ui-smaller);
 }
 
+/* Settings -> Remote -> Default Run on priority */
+.ct-run-on-priority {
+  margin: 4px 0 16px;
+}
+.ct-run-on-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ct-run-on-priority-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}
+.ct-run-on-priority-row--excluded {
+  opacity: 0.8;
+  background: transparent;
+}
+.ct-run-on-priority-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  flex-shrink: 0;
+}
+.ct-run-on-priority-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ct-run-on-priority-name {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+}
+.ct-run-on-priority-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ct-run-on-priority-btn {
+  padding: 2px 8px;
+  font-size: var(--font-ui-smaller);
+}
+.ct-run-on-priority-excluded-heading {
+  margin: 10px 0 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
 /* Settings: detected claude CLI version and stale-install notices */
 .ct-cli-notice-version { margin: 0 0 8px; }
 .ct-cli-notice-row {

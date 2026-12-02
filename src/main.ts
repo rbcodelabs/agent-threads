@@ -79,7 +79,11 @@ import {
 } from './types';
 import { serializeThreadForSave } from './imageExternalization';
 import type { HostExecHooks } from './hostExec';
-import { mapLocalToRemote, mapRemoteToLocal } from './remote/vaultMapping';
+import { mapLocalToRemote, mapRemoteToLocal, suggestRemoteCwd } from './remote/vaultMapping';
+import { hostToGuestPath } from './remote/mountPaths';
+import { gateHarness } from './remote/harnessSupport';
+import { normalizeRemoteCwd, resolveDefaultRunOn, RUN_ON_LOCAL_TARGET, type RunOnRemote } from './remote/runOn';
+import { visibleDaemons } from './localDaemon/registration';
 import { stripLegacySandboxSettings } from './legacySandboxVm';
 import {
   migrateHarnessSettings,
@@ -109,7 +113,7 @@ import type { SignInResult } from './claudeAuthCli';
 import { McpSyncEngine, normalizeDaemonMcpSync, wireTransport, type McpSyncTransport } from './remote/mcpSync';
 import { LOCAL_DAEMON_ID } from './localDaemon/spec';
 import {
-  ManagedPolicyService, ManagedPolicyError, assertLaunchAllowed, daemonUseDenial, hostExecState, mobileRemoteAccessAllowed, policyTargetOfDaemon, resolvePolicyBridge,
+  ManagedPolicyService, ManagedPolicyError, assertLaunchAllowed, daemonUseDenial, evaluateLaunch, hostExecState, mobileRemoteAccessAllowed, policyTargetOfDaemon, resolvePolicyBridge,
   type HostExecPolicyAccess, type ThreadExecutionPolicy,
 } from './managedPolicy';
 import { createRemoteFolderSource, type RemoteFolderSource } from './remote/folderSource';
@@ -754,6 +758,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
     this.manager.daemonMcpStatus = this.daemonMcpStatus;
     this.setUpLocalDaemon();
     this.setUpMcpSync();
+    this.warmRunOnPriorityDaemons();
     // Lets the manager detect sessions holding stale Google/OAuth proxy configs (per-send check).
     this.manager.proxyMcpServersForThread = (threadId) => ({
       ...(this.googleWorkspaceMcp?.serversForThread(threadId) ?? {}),
@@ -4345,6 +4350,64 @@ export default class ClaudeThreadsPlugin extends Plugin {
     await this.saveSettings();
   }
 
+  /** Pre-warm configured priority daemons so their reachability is known when the user opens a new conversation. */
+  warmRunOnPriorityDaemons(): void {
+    const priority = this.settings.runOnPriority;
+    if (!priority?.length || !this.daemonRegistry) return;
+    const visibleIds = new Set(visibleDaemons(this.settings.remoteDaemons ?? [], Platform.isMobile).map((d) => d.id));
+    for (const id of priority) {
+      if (id === RUN_ON_LOCAL_TARGET || !visibleIds.has(id)) continue;
+      void this.daemonRegistry.warm(id);
+    }
+  }
+
+  /**
+   * Resolve the default remote target from `settings.runOnPriority` for targetless `dispatchNewThread` calls.
+   * Returns `undefined` when `runOnPriority` is unconfigured or resolves to "This computer".
+   */
+  resolveDefaultRunOnRemote(projectId?: string, harness?: AgentHarness): RunOnRemote | undefined {
+    const priority = this.settings.runOnPriority;
+    if (priority === undefined) return undefined;
+    const daemons = visibleDaemons(this.settings.remoteDaemons ?? [], Platform.isMobile);
+    const effectiveHarness = harness ?? this.settings.agentHarness ?? 'claude';
+    const policy = this.managedPolicy?.peek();
+    const resolution = resolveDefaultRunOn({
+      priority,
+      daemons,
+      getStatus: (id) => this.daemonRegistry?.stateOf(id)?.status,
+      isAllowed: (daemonId) => {
+        if (policy) {
+          const decision = evaluateLaunch(policy, this.manager.policyTargetFor(daemonId), effectiveHarness);
+          if (!decision.allowed) return false;
+        }
+        if (daemonId) {
+          const daemon = daemons.find((d) => d.id === daemonId);
+          if (daemon && !gateHarness(effectiveHarness, this.daemonRegistry?.capabilitiesOf(daemonId), daemon.name).ok) {
+            return false;
+          }
+        }
+        return true;
+      },
+      isMobile: Platform.isMobile,
+    });
+    if (!resolution.daemonId) return undefined;
+    const daemon = daemons.find((d) => d.id === resolution.daemonId);
+    if (!daemon) return undefined;
+    const project = projectId ? this.manager.getProject(projectId) : undefined;
+    const localCwd = project ? this.manager.getProjectCwd(project) : this.getEffectiveCwd();
+    const mounts = this.localDaemonMounts(daemon.id);
+    let suggestedCwd: string | undefined;
+    if (mounts && localCwd) {
+      suggestedCwd = hostToGuestPath(mounts, localCwd);
+    }
+    if (suggestedCwd === undefined) {
+      suggestedCwd = suggestRemoteCwd(daemon, localCwd, this.manager.vaultRoot).cwd;
+    }
+    const normalized = normalizeRemoteCwd(suggestedCwd || daemon.defaultCwdRoot || '');
+    if (!normalized.ok) return undefined;
+    return { daemonId: daemon.id, cwd: normalized.cwd };
+  }
+
   async dispatchNewThread(
     text: string,
     images?: ImageAttachment[],
@@ -4366,12 +4429,19 @@ export default class ClaudeThreadsPlugin extends Plugin {
       projectId?: string;
       /** Run the thread on a remote daemon, in this folder on its machine, with `agentHarness` (the daemon must offer it). */
       remote?: { daemonId: string; cwd: string };
+      /** True when the caller explicitly chose Run-on (including "This computer"), bypassing priority auto-resolution. */
+      explicitRunOn?: boolean;
     },
   ): Promise<string> {
+    const effectiveRemote = opts?.remote !== undefined
+      ? opts.remote
+      : (!opts?.explicitRunOn && this.settings.runOnPriority !== undefined
+        ? this.resolveDefaultRunOnRemote(opts?.projectId, opts?.agentHarness)
+        : undefined);
     // Managed policy, read fresh BEFORE any thread, scheduled loop or project lookup exists: a refused dispatch leaves
     // nothing behind. (The thread's own send re-checks, so this is about not creating a dead thread.)
     await this.manager.assertLaunchAllowedNow(
-      this.manager.policyTargetFor(opts?.remote?.daemonId),
+      this.manager.policyTargetFor(effectiveRemote?.daemonId),
       opts?.agentHarness ?? this.settings.agentHarness ?? 'claude',
     );
     const rawTitle = titleHint ?? text;
@@ -4381,14 +4451,14 @@ export default class ClaudeThreadsPlugin extends Plugin {
     const project = opts?.projectId ? this.manager.getProject(opts.projectId) : undefined;
     if (opts?.projectId && !project) throw new Error(`Project not found: ${opts.projectId}`);
     const cwd = project ? this.manager.getProjectCwd(project) : this.getEffectiveCwd();
-    if (opts?.remote) {
-      if (!(this.settings.remoteDaemons ?? []).some((d) => d.id === opts.remote!.daemonId)) {
+    if (effectiveRemote) {
+      if (!(this.settings.remoteDaemons ?? []).some((d) => d.id === effectiveRemote.daemonId)) {
         throw new Error('That remote daemon is not configured. Add it under Settings, Remote daemons.');
       }
     }
     // A remote thread carries the harness the user chose (Settings' default when the picker left it alone).
-    const thread = opts?.remote
-      ? this.manager.createRemoteThread(title, { daemonId: opts.remote.daemonId, remoteCwd: opts.remote.cwd, clientId: this.settings.remoteClientId ?? 'unknown', agentHarness: opts.agentHarness ?? this.settings.agentHarness ?? 'claude' }, project?.id)
+    const thread = effectiveRemote
+      ? this.manager.createRemoteThread(title, { daemonId: effectiveRemote.daemonId, remoteCwd: effectiveRemote.cwd, clientId: this.settings.remoteClientId ?? 'unknown', agentHarness: opts?.agentHarness ?? this.settings.agentHarness ?? 'claude' }, project?.id)
       : this.manager.createThread(title, cwd, project?.id, opts?.agentHarness);
     if (opts?.model) this.manager.setThreadModel(thread.id, opts.model);
     if (opts?.permissionMode) this.manager.setThreadPermissionMode(thread.id, opts.permissionMode);

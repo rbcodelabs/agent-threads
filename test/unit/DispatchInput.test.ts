@@ -1006,3 +1006,141 @@ describe('DispatchInput — Run on the local daemon: Projects and mounted folder
     expect(root.querySelector('[data-testid="run-on-unshared"]')!.textContent).toContain('is shared');
   });
 });
+
+describe('DispatchInput — Default Run on priority', () => {
+  const boxA = { id: 'box-a', name: 'Homelab', url: 'wss://box-a.ts.net', tokenSecretName: 'tok-a', defaultCwdRoot: '/srv/a' };
+  const boxB = { id: 'box-b', name: 'Cloud', url: 'wss://box-b.ts.net', tokenSecretName: 'tok-b', defaultCwdRoot: '/srv/b' };
+
+  function mountPriority(opts: {
+    priority?: string[];
+    statuses?: Record<string, 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'unreachable'>;
+    localCwd?: () => string | undefined;
+    mounts?: (id: string) => Array<{ host: string; guest: string; readOnly: boolean }> | undefined;
+  }) {
+    const statuses: Record<string, 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'unreachable' | undefined> = {
+      ...(opts.statuses ?? {}),
+    };
+    const listeners = new Set<(daemonId: string, state: { status: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'unreachable' }) => void>();
+    const warmDaemon = vi.fn(async () => {});
+    const onSend = vi.fn();
+
+    const di = new DispatchInput({
+      app: makeApp(),
+      onSend,
+      harnessPicker: {
+        initialHarness: 'claude',
+        getRemoteDaemons: () => [boxA, boxB],
+        getRunOnPriority: () => opts.priority,
+        getDaemonStatus: (id) => statuses[id],
+        subscribeDaemonState: (l) => {
+          listeners.add(l as never);
+          return () => listeners.delete(l as never);
+        },
+        warmDaemon,
+        getLocalCwd: opts.localCwd,
+        getMounts: opts.mounts,
+      },
+    });
+    const container = makeContainer();
+    document.body.appendChild(container);
+    const root = di.mount(container);
+
+    const setStatus = (id: string, status: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'unreachable') => {
+      statuses[id] = status;
+      for (const l of [...listeners]) l(id, { status });
+    };
+
+    const send = (text: string) => {
+      const textarea = root.querySelector<HTMLTextAreaElement>('textarea')!;
+      textarea.value = text;
+      root.querySelector<HTMLButtonElement>('.ct-send-btn')!.click();
+    };
+
+    return { di, root, onSend, warmDaemon, setStatus, send };
+  }
+
+  it('auto-selects highest-priority connected daemon and sends immediately with suggested cwd', () => {
+    const { root, onSend, send } = mountPriority({
+      priority: ['box-a', ':local'],
+      statuses: { 'box-a': 'connected' },
+    });
+    expect(root.querySelector('.ct-si-location')?.getAttribute('data-glyph')).toBe('cloud');
+    expect(root.querySelector('.ct-si-marker--connected')).not.toBeNull();
+    send('hello remote');
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({
+      text: 'hello remote',
+      remote: { daemonId: 'box-a', cwd: '/srv/a' },
+    }));
+  });
+
+  it('warms an unseen top-priority daemon, falls back live when unreachable, and promotes back when connected', () => {
+    const { root, warmDaemon, setStatus, onSend, send } = mountPriority({
+      priority: ['box-a', ':local'],
+      statuses: {},
+    });
+    expect(warmDaemon).toHaveBeenCalledWith('box-a');
+    expect(root.querySelector('.ct-si-location')?.getAttribute('data-glyph')).toBe('cloud');
+
+    // Top daemon becomes unreachable -> falls back live to This computer
+    setStatus('box-a', 'unreachable');
+    expect(root.querySelector('.ct-si-location')?.getAttribute('data-glyph')).toBe('laptop');
+
+    // Top daemon recovers -> promotes live back to Homelab
+    setStatus('box-a', 'connected');
+    expect(root.querySelector('.ct-si-location')?.getAttribute('data-glyph')).toBe('cloud');
+    send('after promote');
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({
+      remote: { daemonId: 'box-a', cwd: '/srv/a' },
+    }));
+  });
+
+  it('keeps a manual override sticky across daemon reachability changes until resetRunOn()', async () => {
+    const { di, root, setStatus, onSend, send } = mountPriority({
+      priority: ['box-a', ':local'],
+      statuses: { 'box-a': 'connected', 'box-b': 'connected' },
+    });
+    // Manually choose Cloud (box-b)
+    root.querySelector<HTMLButtonElement>('.ct-settings-indicator')!.click();
+    level(root, 'runon');
+    optionIn(root, 'Cloud').click();
+
+    // Daemon state changes should NOT override the manual pick
+    setStatus('box-a', 'unreachable');
+    setStatus('box-a', 'connected');
+    send('pinned to cloud');
+    await Promise.resolve();
+    expect(onSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      remote: { daemonId: 'box-b', cwd: '/srv/b' },
+    }));
+
+    // resetRunOn() restores automatic priority selection
+    di.resetRunOn();
+    send('back to priority');
+    await Promise.resolve();
+    expect(onSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      remote: { daemonId: 'box-a', cwd: '/srv/a' },
+    }));
+  });
+
+  it('updates suggested remote cwd via refreshRunOnCwd() when the project changes', () => {
+    let cwd = '/Users/me/code/app1';
+    const { di, onSend, send } = mountPriority({
+      priority: ['box-a', ':local'],
+      statuses: { 'box-a': 'connected' },
+      localCwd: () => cwd,
+      mounts: (id) => (id === 'box-a'
+        ? [
+            { host: '/Users/me/code/app1', guest: '/work/app1', readOnly: false },
+            { host: '/Users/me/code/app2', guest: '/work/app2', readOnly: false },
+          ]
+        : undefined),
+    });
+
+    cwd = '/Users/me/code/app2';
+    di.refreshRunOnCwd();
+    send('in app2');
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({
+      remote: { daemonId: 'box-a', cwd: '/work/app2' },
+    }));
+  });
+});
