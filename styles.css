@@ -12036,6 +12036,11 @@ button.ct-agent-crumb:focus-visible {
 .ct-kanban-project-col .ct-kanban-col-header { container-type: inline-size; gap: 6px; }
 .ct-kanban-project-col .ct-kanban-col-header-left { min-width: 0; flex: 1 1 auto; }
 .ct-kanban-project-col .ct-kanban-col-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+/* Folder/Project swimlanes: the chip is a sibling of the title in the lane header; the name truncates first, then the chip goes compact. */
+.ct-kanban-lane-header { container-type: inline-size; }
+.ct-kanban-lane-header .ct-kanban-lane-title { flex: 0 1 auto; min-width: 0; }
+.ct-kanban-lane-header .ct-orch-chip { flex: none; }
+@container (max-width: 380px) { .ct-kanban-lane-header .ct-orch-chip-label { display: none; } .ct-kanban-lane-header .ct-orch-chip { padding: 2px 6px; gap: 4px; } }
 .ct-agents-orch-toolbar { display: flex; padding: 6px 12px 0; }
 .ct-agents-orch-toolbar:empty { display: none; }
 .ct-kanban-orch-chip-slot { display: inline-flex; align-items: center; }

@@ -41,6 +41,7 @@ function renderKanbanBoard(
   threads: Thread[],
   projects: TestProject[],
   kanbanGroupBy: 'folder' | 'project' = 'project',
+  opts: { portfolioId?: string; searchQuery?: string } = {},
 ): HTMLElement {
   const projectById = new Map(projects.map(project => [project.id, project]));
   const manager = {
@@ -63,7 +64,7 @@ function renderKanbanBoard(
     settings: {
       kanbanGroupBy,
       stackScheduledThreads: false,
-      orchestratorThreadId: undefined,
+      orchestratorThreadId: opts.portfolioId,
       alwaysAllowedTools: [],
       extraEnv: '',
     },
@@ -75,7 +76,9 @@ function renderKanbanBoard(
     boardEl: HTMLElement;
     headerCountEl: HTMLElement;
     render: () => void;
+    searchQuery: string;
   };
+  if (opts.searchQuery) view.searchQuery = opts.searchQuery;
   view.boardEl = document.createElement('div');
   view.headerCountEl = document.createElement('div');
   view.render();
@@ -223,5 +226,64 @@ describe('KanbanView Project grouping identity', () => {
       { label: 'shared-repo', cards: ['first-owner'] },
       { label: 'shared-repo', cards: ['second-owner'] },
     ]);
+  });
+});
+
+describe('KanbanView folder swimlanes: Project orchestrator chip', () => {
+  const alpha = { ...makeProject('alpha', 'Alpha', '/repos/alpha'), orchestratorThreadId: 'orch-alpha' };
+  const beta = makeProject('beta', 'Beta', '/repos/beta');
+  const orchAlpha = makeThread('orch-alpha', { projectId: 'alpha', cwd: '/repos/alpha', title: 'Alpha Orchestrator' });
+  const work = makeThread('work-alpha', { projectId: 'alpha', cwd: '/repos/alpha' });
+  const betaWork = makeThread('work-beta', { projectId: 'beta', cwd: '/repos/beta' });
+  const laneFor = (board: HTMLElement, label: string) =>
+    Array.from(board.querySelectorAll<HTMLElement>('.ct-kanban-lane')).find(l => l.querySelector('.ct-kanban-lane-name')?.textContent === label)!;
+  const cards = (el: HTMLElement) => Array.from(el.querySelectorAll('.ct-kanban-card-title')).map(c => c.textContent);
+
+  it('renders the orchestrator as a header chip, not a card, and excludes it from the lane count', () => {
+    const board = renderKanbanBoard([orchAlpha, work, betaWork], [alpha, beta], 'folder');
+    const lane = laneFor(board, 'Alpha');
+    expect(cards(lane)).toEqual(['work-alpha']);
+    expect(lane.querySelector('.ct-kanban-lane-count')?.textContent).toBe('1');
+    const chip = lane.querySelector('.ct-kanban-lane-header .ct-orch-chip');
+    expect(chip).not.toBeNull();
+    expect(chip?.getAttribute('data-orch-key')).toBe('project:alpha');
+  });
+
+  it('keeps the chip a sibling of the title, outside any button or toggle', () => {
+    const board = renderKanbanBoard([orchAlpha, work], [alpha], 'folder');
+    const chip = board.querySelector<HTMLElement>('.ct-orch-chip')!;
+    expect(chip.closest('.ct-kanban-lane-title')).toBeNull();
+    expect(chip.parentElement?.closest('button, [role="button"], a')).toBeNull();
+    expect(chip.parentElement?.classList.contains('ct-kanban-lane-header')).toBe(true);
+  });
+
+  it('leaves a lane without an orchestrator with no chip and the original header DOM', () => {
+    const board = renderKanbanBoard([orchAlpha, work, betaWork], [alpha, beta], 'folder');
+    const lane = laneFor(board, 'Beta');
+    expect(lane.querySelector('.ct-orch-chip')).toBeNull();
+    expect(Array.from(lane.querySelector('.ct-kanban-lane-header')!.children).map(c => c.className)).toEqual(['ct-kanban-lane-title', 'ct-kanban-lane-count']);
+  });
+
+  it('keeps a lane (with chip, count 0) for a project whose only thread is its orchestrator', () => {
+    const board = renderKanbanBoard([orchAlpha], [alpha], 'folder');
+    const lane = laneFor(board, 'Alpha');
+    expect(lane).toBeTruthy();
+    expect(lane.querySelector('.ct-orch-chip')).not.toBeNull();
+    expect(lane.querySelector('.ct-kanban-lane-count')?.textContent).toBe('0');
+    expect(cards(lane)).toEqual([]);
+  });
+
+  it('a search keeps the orchestrator as a card and drops the chip', () => {
+    const board = renderKanbanBoard([orchAlpha, work], [alpha], 'folder', { searchQuery: 'orchestrator' });
+    const lane = laneFor(board, 'Alpha');
+    expect(cards(lane)).toEqual(['Alpha Orchestrator']);
+    expect(lane.querySelector('.ct-orch-chip')).toBeNull();
+  });
+
+  it('never renders the Portfolio orchestrator as a lane card', () => {
+    const portfolio = makeThread('portfolio', { cwd: '/repos/alpha', projectId: 'alpha', title: 'Portfolio Orchestrator' });
+    const board = renderKanbanBoard([portfolio, work], [alpha], 'folder', { portfolioId: 'portfolio' });
+    expect(cards(board)).not.toContain('Portfolio Orchestrator');
+    expect(board.querySelectorAll('.ct-orch-chip')).toHaveLength(0);
   });
 });

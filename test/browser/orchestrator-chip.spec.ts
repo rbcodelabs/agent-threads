@@ -308,6 +308,109 @@ test.describe('orchestrator chip — Agent Board', () => {
   });
 });
 
+test.describe('orchestrator chip — Agent Board swimlanes', () => {
+  async function openLanes(page: Page, width = 1100) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto(`${url}?orchprojects=1`);
+    await page.waitForSelector('.ct-kanban-board');
+    await page.evaluate(() => (window as any).__setGroupBy('folder'));
+    await page.waitForSelector('.ct-kanban-lane');
+  }
+  const laneChip = (page: Page, key: string) => page.locator(`.ct-kanban-lane-header .ct-orch-chip[data-orch-key="${key}"]`);
+  const laneHeader = (page: Page, key: string) => page.locator('.ct-kanban-lane-header', { has: page.locator(`.ct-orch-chip[data-orch-key="${key}"]`) });
+
+  test('orchestrator is a lane header chip outside the title, not a card, and Portfolio is absent from lanes', async ({ page }) => {
+    await openLanes(page);
+    await expect(page.locator('.ct-kanban-lane .ct-kanban-card-title', { hasText: 'Orchestrator' })).toHaveCount(0);
+    const chip = laneChip(page, 'project:proj-threads');
+    await expect(chip).toBeVisible();
+    expect(await chip.evaluate((el) => !!el.closest('.ct-kanban-lane-title, button:not(.ct-orch-chip), [role="button"]'))).toBe(false);
+    await expect(page.locator('.ct-kanban-lane .ct-orch-chip[data-orch-key="portfolio"]')).toHaveCount(0);
+    await shot(page, 'e-swimlane-dark.png', '.ct-kanban-swimlanes');
+  });
+
+  test('popover opens inside the viewport without moving cards; Esc restores focus to the chip', async ({ page }) => {
+    await openLanes(page);
+    await setState(page, THREADS, { permission: true, question: true });
+    const chip = laneChip(page, 'project:proj-threads');
+    await expect(chip.locator('.ct-orch-chip-count')).toHaveText('2');
+    const before = await page.locator('.ct-kanban-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top]; }));
+    await chip.scrollIntoViewIfNeeded();
+    await chip.click();
+    const pop = page.locator('.ct-orch-pop');
+    await expect(pop).toBeVisible();
+    const box = (await pop.boundingBox())!;
+    const vp = page.viewportSize()!;
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+    const after = await page.locator('.ct-kanban-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top]; }));
+    expect(after).toEqual(before);
+    await shot(page, 'e-swimlane-popover-dark.png');
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await expect(chip).toBeFocused();
+  });
+
+  test('keyboard: Enter and Space on the chip open the popover; outside click closes it', async ({ page }) => {
+    await openLanes(page);
+    await setState(page, THREADS, { permission: true });
+    const chip = laneChip(page, 'project:proj-threads');
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.ct-orch-pop')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ct-orch-pop')).toBeHidden();
+    await expect(chip).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.ct-orch-pop')).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(page.locator('.ct-orch-pop')).toBeHidden();
+  });
+
+  test('a narrow lane header keeps the project name and chip dot inside the header', async ({ page }) => {
+    await openLanes(page);
+    await setState(page, HIP, { permission: true, question: true, plan: true });
+    await page.addStyleTag({ content: '.ct-kanban-lane { width: 220px !important; max-width: 220px !important; overflow: hidden; }' });
+    await page.evaluate(() => (window as any).__renameProject('proj-hiptrip', 'HipTrip international travel itinerary platform'));
+    const m = await laneHeader(page, 'project:proj-hiptrip').evaluate((h) => {
+      const hb = h.getBoundingClientRect();
+      const chip = h.querySelector('.ct-orch-chip') as HTMLElement;
+      const cb = chip.getBoundingClientRect();
+      const name = h.querySelector('.ct-kanban-lane-name') as HTMLElement;
+      return { inside: cb.left >= hb.left && cb.right <= hb.right + 0.5, clipped: name.scrollWidth > name.clientWidth, labelHidden: getComputedStyle(chip.querySelector('.ct-orch-chip-label')!).display === 'none', countShown: !!chip.querySelector('.ct-orch-chip-count'), dotShown: !!chip.querySelector('.ct-orch-chip-dot'), overflow: h.scrollWidth > h.clientWidth };
+    });
+    expect(m).toMatchObject({ inside: true, clipped: true, labelHidden: true, countShown: true, dotShown: true, overflow: false });
+  });
+
+  test('"Only needs you" keeps an orchestrator-only lane while its chip needs input', async ({ page }) => {
+    await openLanes(page);
+    await page.evaluate(() => (window as any).__orphanProject('proj-threads'));
+    await page.evaluate(() => (window as any).__needsYouToggle());
+    await expect(laneHeader(page, 'project:proj-threads')).toHaveCount(0);
+    await setState(page, THREADS, { permission: true });
+    await expect(laneHeader(page, 'project:proj-threads')).toHaveCount(1);
+    await expect(laneChip(page, 'project:proj-threads')).toHaveClass(/ct-orch-chip-needs/);
+    await expect(page.getByText('Nothing needs you right now.')).toHaveCount(0);
+  });
+
+  test('light theme lane chip stays inside its header (layout only; contrast verified in QA)', async ({ page }) => {
+    await openLanes(page);
+    await setLight(page);
+    await setState(page, THREADS, { permission: true });
+    const chip = laneChip(page, 'project:proj-threads');
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(page.locator('.ct-orch-pop')).toBeVisible();
+    // Chip and popover reuse the shared .ct-orch-chip tone rules (contrast is asserted by the Agents list light-theme test); here the lane header must keep its layout in light.
+    const m = await laneHeader(page, 'project:proj-threads').evaluate((h) => {
+      const hb = h.getBoundingClientRect(); const cb = h.querySelector('.ct-orch-chip')!.getBoundingClientRect();
+      return { inside: cb.left >= hb.left && cb.right <= hb.right + 0.5, overflow: h.scrollWidth > h.clientWidth };
+    });
+    expect(m).toEqual({ inside: true, overflow: false });
+    await shot(page, 'e-swimlane-popover-light.png');
+  });
+});
+
 test.describe('orchestrator chip — mobile bottom sheet', () => {
   test('390px: popover is a bottom sheet with a scrim and >= 40px targets', async ({ page }) => {
     await openList(page, 390, 800);
