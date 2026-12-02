@@ -1196,6 +1196,12 @@ export interface PluginSettings {
   codexBinaryPath: string;
   /** Path to the OpenCode CLI executable (`opencode serve` is launched from it). Desktop only. */
   opencodeBinaryPath: string;
+  /**
+   * Which transport OpenCode threads use: the HTTP/SSE `opencode serve` adapter (default) or `opencode acp`.
+   * HIDDEN spike setting: there is deliberately no settings-tab control; flip it by editing the plugin's data.json
+   * (`"openCodeTransport": "acp"`). Any value other than the exact string `'acp'` behaves as `'http'`.
+   */
+  openCodeTransport: 'http' | 'acp';
   /** Path to the Antigravity CLI executable (`agy acp` is launched from it). Desktop only. */
   antigravityBinaryPath: string;
   /** Allow inherited Codex computer-use capabilities in newly initialized sessions. */
@@ -1575,6 +1581,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   agentHarness: 'claude',
   codexBinaryPath: 'codex',
   opencodeBinaryPath: 'opencode',
+  openCodeTransport: 'http',
   antigravityBinaryPath: 'agy',
   codexComputerUseEnabled: false,
   codexNetworkAccessDefault: false,

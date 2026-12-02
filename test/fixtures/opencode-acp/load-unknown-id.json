@@ -1,0 +1,66 @@
+{
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params: session not found: ses_doesnotexist000000000000",
+      "data": {
+        "sessionId": "ses_doesnotexist000000000000"
+      }
+    }
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 538,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/load",
+      "params": {
+        "sessionId": "ses_doesnotexist000000000000",
+        "cwd": "/SANDBOX/work",
+        "mcpServers": []
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 538,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            {
+              "name": "init",
+              "description": "guided AGENTS.md setup"
+            },
+            {
+              "name": "review",
+              "description": "review changes [commit|branch|pr], defaults to uncommitted"
+            },
+            {
+              "name": "compact",
+              "description": "Compact the session"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 545,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "error": {
+        "code": -32602,
+        "message": "Invalid params: session not found: ses_doesnotexist000000000000",
+        "data": {
+          "sessionId": "ses_doesnotexist000000000000"
+        }
+      }
+    }
+  ]
+}

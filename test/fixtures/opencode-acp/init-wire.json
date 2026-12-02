@@ -1,0 +1,214 @@
+[
+  {
+    "dir": "out",
+    "tMs": 1,
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": 1,
+      "clientCapabilities": {
+        "fs": {
+          "readTextFile": true,
+          "writeTextFile": true
+        },
+        "terminal": false
+      },
+      "clientInfo": {
+        "name": "probe",
+        "version": "0"
+      }
+    }
+  },
+  {
+    "dir": "in",
+    "tMs": 188,
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+        "loadSession": true,
+        "mcpCapabilities": {
+          "http": true,
+          "sse": false
+        },
+        "promptCapabilities": {
+          "embeddedContext": true,
+          "image": true
+        },
+        "sessionCapabilities": {
+          "additionalDirectories": {},
+          "close": {},
+          "delete": {},
+          "fork": {},
+          "list": {},
+          "resume": {}
+        },
+        "_meta": {
+          "opencode/child-session-updates": true
+        }
+      },
+      "authMethods": [
+        {
+          "description": "Run `opencode auth login` in the terminal",
+          "name": "Login with opencode",
+          "id": "opencode-login"
+        }
+      ],
+      "agentInfo": {
+        "name": "OpenCode",
+        "version": "2.0.32"
+      }
+    }
+  },
+  {
+    "dir": "out",
+    "tMs": 190,
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "session/new",
+    "params": {
+      "cwd": "/SANDBOX/work",
+      "mcpServers": []
+    }
+  },
+  {
+    "dir": "in",
+    "tMs": 365,
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "sessionId": "ses_dc7be8be7ffeHfEy2zqdc904Le",
+      "configOptions": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "type": "select",
+          "currentValue": "vercel/openai/gpt-4.1-mini",
+          "options": [
+            {
+              "value": "llm-server/gemma4:12b",
+              "name": "llm-server/gemma4 12b"
+            },
+            {
+              "value": "llm-server/gpt-oss:20b",
+              "name": "llm-server/gpt-oss 20b"
+            },
+            {
+              "value": "llm-server/qwen3.5:9b",
+              "name": "llm-server/qwen 9b"
+            },
+            {
+              "value": "openai/chatgpt-image-latest",
+              "name": "openai/chatgpt-image-latest"
+            },
+            {
+              "value": "openai/gpt-daybreak-blue-latest",
+              "name": "openai/Daybreak Blue"
+            },
+            {
+              "value": "vercel/openai/gpt-4.1-mini",
+              "name": "vercel/GPT-4.1 mini"
+            }
+          ],
+          "_probeNote": "trimmed from 402 options"
+        },
+        {
+          "id": "mode",
+          "name": "Session Mode",
+          "category": "mode",
+          "type": "select",
+          "currentValue": "build",
+          "options": [
+            {
+              "value": "build",
+              "name": "Build",
+              "description": "The default agent. Executes tools based on configured permissions."
+            },
+            {
+              "value": "plan",
+              "name": "Plan",
+              "description": "Read-only agent for exploring the codebase and planning work before implementation."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "dir": "out",
+    "tMs": 366,
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "session/list",
+    "params": {
+      "cwd": "/SANDBOX/work"
+    }
+  },
+  {
+    "dir": "in",
+    "tMs": 370,
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "ses_dc7be8be7ffeHfEy2zqdc904Le",
+      "update": {
+        "sessionUpdate": "available_commands_update",
+        "availableCommands": [
+          {
+            "name": "init",
+            "description": "guided AGENTS.md setup"
+          },
+          {
+            "name": "review",
+            "description": "review changes [commit|branch|pr], defaults to uncommitted"
+          },
+          {
+            "name": "compact",
+            "description": "Compact the session"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "dir": "in",
+    "tMs": 374,
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+      "sessions": [
+        {
+          "sessionId": "ses_dc7be8be7ffeHfEy2zqdc904Le",
+          "cwd": "/SANDBOX/work",
+          "title": "New session - 2026-12-02T19:35:43.391Z",
+          "updatedAt": "2026-12-02T19:35:43.391Z"
+        }
+      ],
+      "nextCursor": "eyJvcmRlciI6ImRlc2MiLCJkaXJlY3RvcnkiOiIvdmFyL2ZvbGRlcnMvbDUvdnN5YnpkZDkwcTVnZ3NqZG5uN2pjc3FyMDAwMGduL1Qvb2MtcHJvYmUtZEJKRkxlL3dvcmsiLCJhbmNob3IiOnsiaWQiOiJzZXNfZGM3YmU4YmU3ZmZlSGZFeTJ6cWRjOTA0TGUiLCJ0aW1lIjoxNzk2MjQwMTQzMzkxLCJkaXJlY3Rpb24iOiJuZXh0In19"
+    }
+  },
+  {
+    "dir": "out",
+    "tMs": 375,
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "session/does_not_exist",
+    "params": {}
+  },
+  {
+    "dir": "in",
+    "tMs": 375,
+    "jsonrpc": "2.0",
+    "id": 4,
+    "error": {
+      "code": -32601,
+      "message": "\"Method not found\": session/does_not_exist",
+      "data": {
+        "method": "session/does_not_exist"
+      }
+    }
+  }
+]

@@ -1,0 +1,534 @@
+{
+  "midStream": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "cancelled",
+        "_meta": {}
+      }
+    },
+    "kinds": [
+      "agent_message_chunk"
+    ],
+    "tail": [
+      {
+        "dir": "out",
+        "tMs": 396,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "Count from 1 to 300, one number per line, no other text."
+            }
+          ]
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1817,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_23841f2f8001cPVjiSpVuTQLy4",
+            "content": {
+              "type": "text",
+              "text": "1\n2\n3\n4\n5\n"
+            }
+          }
+        }
+      },
+      {
+        "dir": "out",
+        "tMs": 1818,
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7"
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1839,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "stopReason": "cancelled",
+          "_meta": {}
+        }
+      }
+    ]
+  },
+  "followUpAfterMidStream": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 134,
+          "outputTokens": 4,
+          "totalTokens": 7818,
+          "cachedReadTokens": 7680
+        },
+        "_meta": {}
+      }
+    },
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 2855,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_23841f89600140GZPkfCNQ4P7y",
+            "content": {
+              "type": "text",
+              "text": "PONG"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3158,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 7818,
+            "size": 1047576,
+            "cost": {
+              "amount": 0.0009452,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3158,
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 134,
+            "outputTokens": 4,
+            "totalTokens": 7818,
+            "cachedReadTokens": 7680
+          },
+          "_meta": {}
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4164,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "name": "shell",
+            "title": "shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/SANDBOX/work"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4312,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "sleep 20; echo late",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "sleep 20; echo late",
+              "cwd": "/SANDBOX/work"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4329,
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "toolCall": {
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "name": "shell",
+            "title": "sleep 20; echo late",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "sleep 20; echo late",
+              "cwd": "/SANDBOX/work"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "cancelDuringPermission": {
+    "permissionRequestIdSeen": 0,
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "stopReason": "cancelled",
+        "usage": {
+          "inputTokens": 158,
+          "outputTokens": 19,
+          "totalTokens": 7857,
+          "cachedReadTokens": 7680
+        },
+        "_meta": {}
+      }
+    },
+    "frames": [
+      {
+        "dir": "out",
+        "tMs": 3158,
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "Run `sleep 20; echo late` with your bash tool."
+            }
+          ]
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4164,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "name": "shell",
+            "title": "shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/SANDBOX/work"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4312,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "sleep 20; echo late",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "sleep 20; echo late",
+              "cwd": "/SANDBOX/work"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4329,
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "toolCall": {
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "name": "shell",
+            "title": "sleep 20; echo late",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "sleep 20; echo late",
+              "cwd": "/SANDBOX/work"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      },
+      {
+        "dir": "out",
+        "tMs": 4371,
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7"
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4374,
+        "jsonrpc": "2.0",
+        "method": "$/cancel_request",
+        "params": {
+          "requestId": 0
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4385,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_jsuQUBdRsCXhPFDwS58zXP8o",
+            "status": "failed",
+            "kind": "execute",
+            "title": "sleep 20; echo late",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "sleep 20; echo late",
+              "cwd": "/SANDBOX/work"
+            },
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "The user declined this tool call"
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {},
+              "error": "The user declined this tool call"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4387,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 7857,
+            "size": 1047576,
+            "cost": {
+              "amount": 0.0018068,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4387,
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "stopReason": "cancelled",
+          "usage": {
+            "inputTokens": 158,
+            "outputTokens": 19,
+            "totalTokens": 7857,
+            "cachedReadTokens": 7680
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  },
+  "followUpAfterPermissionCancel": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 88,
+          "outputTokens": 5,
+          "totalTokens": 7901,
+          "cachedReadTokens": 7808
+        },
+        "_meta": {}
+      }
+    },
+    "frames": [
+      {
+        "dir": "out",
+        "tMs": 4387,
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "Reply with exactly: PONG2"
+            }
+          ]
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5235,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238420284001Tzpi2nIWYUjnsf",
+            "content": {
+              "type": "text",
+              "text": "PONG2"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5367,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 7901,
+            "size": 1047576,
+            "cost": {
+              "amount": 0.0026308,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5367,
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 88,
+            "outputTokens": 5,
+            "totalTokens": 7901,
+            "cachedReadTokens": 7808
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  }
+}

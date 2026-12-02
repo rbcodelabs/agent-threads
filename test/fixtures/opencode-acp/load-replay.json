@@ -1,0 +1,304 @@
+{
+  "capabilities": {
+    "loadSession": true,
+    "sessionCapabilities": {
+      "additionalDirectories": {},
+      "close": {},
+      "delete": {},
+      "fork": {},
+      "list": {},
+      "resume": {}
+    }
+  },
+  "list": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "sessions": [
+        {
+          "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+          "cwd": "/SANDBOX/work",
+          "title": "Remembering codeword BANANA",
+          "updatedAt": "2026-12-02T19:36:22.224Z"
+        },
+        {
+          "sessionId": "ses_dc7be0d29ffeCE4xmkDm4qtgW7",
+          "cwd": "/SANDBOX/work",
+          "title": "Counting from 1 to 300",
+          "updatedAt": "2026-12-02T19:36:20.804Z"
+        },
+        {
+          "sessionId": "ses_dc7be23a5ffejUtYbJfBO2U2EW",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating a1.txt with “hi”",
+          "updatedAt": "2026-12-02T19:36:15.427Z"
+        },
+        {
+          "sessionId": "ses_dc7be3a5bffek7w3QBPswOzvr8",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating projectFile.txt with “hi”",
+          "updatedAt": "2026-12-02T19:36:09.697Z"
+        },
+        {
+          "sessionId": "ses_dc7be447cffeK7az9y4qSsdp79",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating `env.txt` with “hi”",
+          "updatedAt": "2026-12-02T19:36:03.867Z"
+        },
+        {
+          "sessionId": "ses_dc7be4dfdffeWTIPrX2okdakgW",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating plan.txt with “hi”",
+          "updatedAt": "2026-12-02T19:36:01.271Z"
+        },
+        {
+          "sessionId": "ses_dc7be696effe8WAIjzlZ8kLsz6",
+          "cwd": "/SANDBOX/work",
+          "title": "PONG",
+          "updatedAt": "2026-12-02T19:35:58.824Z"
+        },
+        {
+          "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating ask.txt and running echo command",
+          "updatedAt": "2026-12-02T19:35:51.826Z"
+        },
+        {
+          "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+          "cwd": "/SANDBOX/work",
+          "title": "Creating hello.txt and confirming completion with `echo done`",
+          "updatedAt": "2026-12-02T19:35:49.878Z"
+        },
+        {
+          "sessionId": "ses_dc7be8901ffeD5UfU7vrdLFSrd",
+          "cwd": "/SANDBOX/work",
+          "title": "PONG",
+          "updatedAt": "2026-12-02T19:35:45.696Z"
+        },
+        {
+          "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+          "cwd": "/SANDBOX/work",
+          "title": "New session - 2026-12-02T19:35:43.754Z",
+          "updatedAt": "2026-12-02T19:35:43.793Z"
+        },
+        {
+          "sessionId": "ses_dc7be8be7ffeHfEy2zqdc904Le",
+          "cwd": "/SANDBOX/work",
+          "title": "New session - 2026-12-02T19:35:43.391Z",
+          "updatedAt": "2026-12-02T19:35:43.391Z"
+        }
+      ],
+      "nextCursor": "eyJvcmRlciI6ImRlc2MiLCJkaXJlY3RvcnkiOiIvdmFyL2ZvbGRlcnMvbDUvdnN5YnpkZDkwcTVnZ3NqZG5uN2pjc3FyMDAwMGduL1Qvb2MtcHJvYmUtZEJKRkxlL3dvcmsiLCJhbmNob3IiOnsiaWQiOiJzZXNfZGM3YmU4YmU3ZmZlSGZFeTJ6cWRjOTA0TGUiLCJ0aW1lIjoxNzk2MjQwMTQzMzkxLCJkaXJlY3Rpb24iOiJuZXh0In19"
+    }
+  },
+  "load": {
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": "vercel/openai/gpt-4.1-mini",
+            "options": [
+              {
+                "value": "llm-server/gemma4:12b",
+                "name": "llm-server/gemma4 12b"
+              },
+              {
+                "value": "llm-server/gpt-oss:20b",
+                "name": "llm-server/gpt-oss 20b"
+              },
+              {
+                "value": "llm-server/qwen3.5:9b",
+                "name": "llm-server/qwen 9b"
+              },
+              {
+                "value": "openai/gpt-5.2",
+                "name": "openai/GPT-5.2"
+              },
+              {
+                "value": "openai/gpt-5.2-fast",
+                "name": "openai/GPT-5.2 Fast"
+              },
+              {
+                "value": "vercel/openai/gpt-4.1-mini",
+                "name": "vercel/GPT-4.1 mini"
+              }
+            ],
+            "_probeNote": "trimmed from 405 options"
+          },
+          {
+            "id": "mode",
+            "name": "Session Mode",
+            "category": "mode",
+            "type": "select",
+            "currentValue": "build",
+            "options": [
+              {
+                "value": "build",
+                "name": "Build",
+                "description": "The default agent. Executes tools based on configured permissions."
+              },
+              {
+                "value": "plan",
+                "name": "Plan",
+                "description": "Read-only agent for exploring the codebase and planning work before implementation."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "replayCount": 2,
+    "replay": [
+      {
+        "dir": "out",
+        "tMs": 328,
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "session/load",
+        "params": {
+          "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+          "cwd": "/SANDBOX/work",
+          "mcpServers": []
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 536,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+          "update": {
+            "sessionUpdate": "user_message_chunk",
+            "messageId": "msg_2384207df001zcz2NKaNDgjLMS",
+            "content": {
+              "type": "text",
+              "text": "Remember the codeword BANANA. Reply with exactly: OK"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 536,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384207f1001IrY79GZl0uBS2y",
+            "content": {
+              "type": "text",
+              "text": "OK"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 538,
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "vercel/openai/gpt-4.1-mini",
+              "options": [
+                {
+                  "value": "llm-server/gemma4:12b",
+                  "name": "llm-server/gemma4 12b"
+                },
+                {
+                  "value": "llm-server/gpt-oss:20b",
+                  "name": "llm-server/gpt-oss 20b"
+                },
+                {
+                  "value": "llm-server/qwen3.5:9b",
+                  "name": "llm-server/qwen 9b"
+                },
+                {
+                  "value": "openai/gpt-5.2",
+                  "name": "openai/GPT-5.2"
+                },
+                {
+                  "value": "openai/gpt-5.2-fast",
+                  "name": "openai/GPT-5.2 Fast"
+                },
+                {
+                  "value": "vercel/openai/gpt-4.1-mini",
+                  "name": "vercel/GPT-4.1 mini"
+                }
+              ],
+              "_probeNote": "trimmed from 405 options"
+            },
+            {
+              "id": "mode",
+              "name": "Session Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "build",
+              "options": [
+                {
+                  "value": "build",
+                  "name": "Build",
+                  "description": "The default agent. Executes tools based on configured permissions."
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Read-only agent for exploring the codebase and planning work before implementation."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "followUpPrompt": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 126,
+          "outputTokens": 4,
+          "totalTokens": 7810,
+          "cachedReadTokens": 7680
+        },
+        "_meta": {}
+      }
+    },
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 1546,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdf82effeR07jvGopZbF0zQ",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238420e2a001HX6l5gNBvqvkIa",
+            "content": {
+              "type": "text",
+              "text": "BANANA"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

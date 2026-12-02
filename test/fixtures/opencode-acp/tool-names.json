@@ -1,0 +1,17 @@
+{
+  "result": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 1020,
+        "outputTokens": 151,
+        "totalTokens": 15891,
+        "cachedReadTokens": 14720
+      },
+      "_meta": {}
+    }
+  },
+  "modelAnswer": "tools.opencode.list_mcp_resources, tools.opencode.models, tools.opencode.read_mcp_resource, tools.opencode.session_move, tools.opencode.session_rename, tools.opencode.worktree_create, tools.opencode.worktree_list, tools.opencode.worktree_remove"
+}

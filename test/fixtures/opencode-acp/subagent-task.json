@@ -1,0 +1,1720 @@
+{
+  "noOptIn": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 8,
+          "outputTokens": 229,
+          "totalTokens": 19840,
+          "cachedReadTokens": 9653,
+          "cachedWriteTokens": 9950
+        },
+        "_meta": {}
+      }
+    },
+    "distinctSessionIds": [
+      "ses_dc7bd0046ffefvBqjqv8b9lAhg"
+    ],
+    "kinds": [
+      "config_option_update",
+      "agent_message_chunk",
+      "tool_call",
+      "tool_call_update",
+      "usage_update"
+    ],
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 854,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              {
+                "id": "model",
+                "name": "Model",
+                "category": "model",
+                "type": "select",
+                "currentValue": "vercel/anthropic/claude-haiku-4.5",
+                "options": [
+                  {
+                    "value": "llm-server/gemma4:12b",
+                    "name": "llm-server/gemma4 12b"
+                  },
+                  {
+                    "value": "llm-server/gpt-oss:20b",
+                    "name": "llm-server/gpt-oss 20b"
+                  },
+                  {
+                    "value": "llm-server/qwen3.5:9b",
+                    "name": "llm-server/qwen 9b"
+                  },
+                  {
+                    "value": "openai/gpt-5.2",
+                    "name": "openai/GPT-5.2"
+                  },
+                  {
+                    "value": "openai/gpt-5.2-fast",
+                    "name": "openai/GPT-5.2 Fast"
+                  },
+                  {
+                    "value": "vercel/anthropic/claude-haiku-4.5",
+                    "name": "vercel/Claude Haiku 4.5"
+                  }
+                ],
+                "_probeNote": "trimmed from 405 options"
+              },
+              {
+                "id": "effort",
+                "name": "Effort",
+                "description": "Available effort levels for this model",
+                "category": "thought_level",
+                "type": "select",
+                "currentValue": "default",
+                "options": [
+                  {
+                    "value": "none",
+                    "name": "None"
+                  },
+                  {
+                    "value": "high",
+                    "name": "High"
+                  },
+                  {
+                    "value": "max",
+                    "name": "Max"
+                  },
+                  {
+                    "value": "default",
+                    "name": "Default"
+                  }
+                ]
+              },
+              {
+                "id": "mode",
+                "name": "Session Mode",
+                "category": "mode",
+                "type": "select",
+                "currentValue": "build",
+                "options": [
+                  {
+                    "value": "build",
+                    "name": "Build",
+                    "description": "The default agent. Executes tools based on configured permissions."
+                  },
+                  {
+                    "value": "plan",
+                    "name": "Plan",
+                    "description": "Read-only agent for exploring the codebase and planning work before implementation."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1193,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_23842ffe3001BAPiVp4f3yvE1v",
+            "content": {
+              "type": "text",
+              "text": "I'll launch"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1291,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_23842ffe3001BAPiVp4f3yvE1v",
+            "content": {
+              "type": "text",
+              "text": " the explore subagent to list the files in the current directory."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1291,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "toolu_017y45VXGW4PGVdC6PvR3TBa",
+            "name": "subagent",
+            "title": "subagent",
+            "kind": "think",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2011,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_017y45VXGW4PGVdC6PvR3TBa",
+            "status": "in_progress",
+            "kind": "think",
+            "title": "subagent",
+            "locations": [],
+            "rawInput": {
+              "agent": "explore",
+              "description": "List files in current directory",
+              "prompt": "List all the files and directories in the current working directory. Use the shell to run `ls -la` and report what you find."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2022,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_017y45VXGW4PGVdC6PvR3TBa",
+            "status": "in_progress",
+            "kind": "think",
+            "title": "subagent",
+            "locations": [],
+            "rawInput": {
+              "agent": "explore",
+              "description": "List files in current directory",
+              "prompt": "List all the files and directories in the current working directory. Use the shell to run `ls -la` and report what you find."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2638,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_23843064b001Mq1CyZTYXHrdJz",
+            "content": {
+              "type": "text",
+              "text": "I'll list all the files and directories in the current working directory for you."
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2695,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ:toolu_01AMAPqVg6NDe3TLmyozQV9f",
+            "name": "shell",
+            "title": "List files in current directory: shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2791,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ:toolu_01AMAPqVg6NDe3TLmyozQV9f",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "List files in current directory: ls -la",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "ls -la",
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2809,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ:toolu_01AMAPqVg6NDe3TLmyozQV9f",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "List files in current directory: ls -la",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "ls -la",
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2838,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ:toolu_01AMAPqVg6NDe3TLmyozQV9f",
+            "status": "completed",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "total 0\ndrwxr-xr-x@ 2 user  staff   64 Dec  2 11:37 .\ndrwx------@ 7 user  staff  224 Dec  2 11:37 ..\n"
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "status": "completed",
+                "truncated": false,
+                "exit": 0
+              }
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3496,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "**Results:**\n\nThe current working directory at `/var/folders"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3676,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "/l5/vsybzdd90q"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3801,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "5ggsjd"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3930,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "nn7jcsq"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4047,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "r0000gn/T/"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4198,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "oc-probe-uCp"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4307,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "K1F/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4423,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "` is **"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4527,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "empty**.\n\n**Directory listing:**\n- `.` - current directory\n- `..` - parent"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4629,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": " directory\n\nThere are no files or subdirectories present in this working"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4753,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": " directory. The total disk usage"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4853,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": " is 0 bytes, indicating it's a fresh"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4958,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238430975001ahWQ9ns16NMAwG",
+            "content": {
+              "type": "text",
+              "text": "ly created temporary workspace."
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "parentID": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4987,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_017y45VXGW4PGVdC6PvR3TBa",
+            "status": "completed",
+            "locations": [],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "<subagent sessionID=\"ses_dc7bcf9bdffeZ8vGsutkaaEqsQ\" state=\"completed\">\n**Results:**\n\nThe current working directory at `/SANDBOX/work` is **empty**.\n\n**Directory listing:**\n- `.` - current directory\n- `..` - parent directory\n\nThere are no files or subdirectories present in this working directory. The total disk usage is 0 bytes, indicating it's a freshly created temporary workspace.\n</subagent>"
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "sessionID": "ses_dc7bcf9bdffeZ8vGsutkaaEqsQ",
+                "status": "completed",
+                "truncated": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5673,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384311db001xXal9uZ3eXqYxI",
+            "content": {
+              "type": "text",
+              "text": "The explore subagent found that"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5804,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384311db001xXal9uZ3eXqYxI",
+            "content": {
+              "type": "text",
+              "text": " the current directory is **empty**. \n\nThe working directory `/var/folders/l5/vsybzdd90q5ggsjdnn7jcsqr0000gn/T"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5930,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384311db001xXal9uZ3eXqYxI",
+            "content": {
+              "type": "text",
+              "text": "/oc-probe-uCpK1F/work` contains no files or subdirectories—it's a freshly created temporary workspace"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6062,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384311db001xXal9uZ3eXqYxI",
+            "content": {
+              "type": "text",
+              "text": " with 0 bytes of disk usage."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6080,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bd0046ffefvBqjqv8b9lAhg",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 10049,
+            "size": 200000,
+            "cost": {
+              "amount": 0.014680400000000001,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6081,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 8,
+            "outputTokens": 229,
+            "totalTokens": 19840,
+            "cachedReadTokens": 9653,
+            "cachedWriteTokens": 9950
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  },
+  "childSessionUpdatesOptIn": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 8,
+          "outputTokens": 238,
+          "totalTokens": 19843,
+          "cachedReadTokens": 19306,
+          "cachedWriteTokens": 291
+        },
+        "_meta": {}
+      }
+    },
+    "distinctSessionIds": [
+      "ses_dc7bce82dffeaE0O0iVL0fTViE"
+    ],
+    "kinds": [
+      "agent_message_chunk",
+      "tool_call",
+      "tool_call_update",
+      "usage_update"
+    ],
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 1179,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384317fb0015zXYpBrXqd8NOt",
+            "content": {
+              "type": "text",
+              "text": "I'll use the sub"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1309,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384317fb0015zXYpBrXqd8NOt",
+            "content": {
+              "type": "text",
+              "text": "agent tool to launch the explore agent to list the files in the current directory."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 1309,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "toolu_01Stbut9HnhrWKf77ycLyyUj",
+            "name": "subagent",
+            "title": "subagent",
+            "kind": "think",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2073,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_01Stbut9HnhrWKf77ycLyyUj",
+            "status": "in_progress",
+            "kind": "think",
+            "title": "subagent",
+            "locations": [],
+            "rawInput": {
+              "agent": "explore",
+              "description": "List files in current directory",
+              "prompt": "List all the files and directories in the current working directory. Use the shell to run `ls -la` or similar command to show what's in the directory."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2092,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "status",
+          "status": "created"
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2092,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_01Stbut9HnhrWKf77ycLyyUj",
+            "status": "in_progress",
+            "kind": "think",
+            "title": "subagent",
+            "locations": [],
+            "rawInput": {
+              "agent": "explore",
+              "description": "List files in current directory",
+              "prompt": "List all the files and directories in the current working directory. Use the shell to run `ls -la` or similar command to show what's in the directory."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2093,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "status",
+          "status": "running"
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2706,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238431e59001Y2i6n1RYGjhHVF",
+            "content": {
+              "type": "text",
+              "text": "I'll list"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2808,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238431e59001Y2i6n1RYGjhHVF",
+            "content": {
+              "type": "text",
+              "text": " all the files and directories in the current working directory for you."
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2808,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "ses_dc7bce1b5ffe6iEl27DNROL49A:toolu_01DzJ1L3M9SQxaNCatDGCkFp",
+            "name": "shell",
+            "title": "List files in current directory: shell",
+            "kind": "execute",
+            "status": "pending",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2922,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bce1b5ffe6iEl27DNROL49A:toolu_01DzJ1L3M9SQxaNCatDGCkFp",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "List files in current directory: ls -la",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "ls -la",
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2930,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bce1b5ffe6iEl27DNROL49A:toolu_01DzJ1L3M9SQxaNCatDGCkFp",
+            "status": "in_progress",
+            "kind": "execute",
+            "title": "List files in current directory: ls -la",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "rawInput": {
+              "command": "ls -la",
+              "cwd": "/SANDBOX/work"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2946,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "ses_dc7bce1b5ffe6iEl27DNROL49A:toolu_01DzJ1L3M9SQxaNCatDGCkFp",
+            "status": "completed",
+            "locations": [
+              {
+                "path": "/SANDBOX/work"
+              }
+            ],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "total 0\ndrwxr-xr-x@ 2 user  staff   64 Dec  2 11:37 .\ndrwx------@ 7 user  staff  224 Dec  2 11:37 ..\n"
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "status": "completed",
+                "truncated": false,
+                "exit": 0
+              }
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3568,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "The"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3728,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": " current working directory is empty. It only contains the standard `.` ("
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3875,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "current directory) and `..` (parent directory) entries that are present in every directory.\n\n**Current"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3998,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": " Working Directory:** `/var/folders/l"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4121,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "5/vsybzdd"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4249,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "90q5gg"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4404,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "sjdnn7jcsqr"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4520,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "0000gn/T/oc-probe-u"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4646,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "CpK1"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4751,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": "F/work`\n\n**Contents:**"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4837,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "update",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384321b00018ISfz1nyVQSCDm",
+            "content": {
+              "type": "text",
+              "text": " Empty (no files or subdirectories)"
+            },
+            "_meta": {
+              "opencode/child-session": {
+                "id": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "parentID": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+                "depth": 1,
+                "title": "List files in current directory"
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4837,
+        "jsonrpc": "2.0",
+        "method": "opencode/session/child_update",
+        "params": {
+          "rootSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "childSessionId": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+          "parentSessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "depth": 1,
+          "title": "List files in current directory",
+          "type": "status",
+          "status": "completed"
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 4837,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_01Stbut9HnhrWKf77ycLyyUj",
+            "status": "completed",
+            "locations": [],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "<subagent sessionID=\"ses_dc7bce1b5ffe6iEl27DNROL49A\" state=\"completed\">\nThe current working directory is empty. It only contains the standard `.` (current directory) and `..` (parent directory) entries that are present in every directory.\n\n**Current Working Directory:** `/SANDBOX/work`\n\n**Contents:** Empty (no files or subdirectories)\n</subagent>"
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "sessionID": "ses_dc7bce1b5ffe6iEl27DNROL49A",
+                "status": "completed",
+                "truncated": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5509,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238432914001yJNcoZrKgcAOkb",
+            "content": {
+              "type": "text",
+              "text": "The"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5660,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238432914001yJNcoZrKgcAOkb",
+            "content": {
+              "type": "text",
+              "text": " subagent found that the current directory is **empty**. \n\nThe working directory `/"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5779,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238432914001yJNcoZrKgcAOkb",
+            "content": {
+              "type": "text",
+              "text": "var/folders/l5/vsybzdd90q5gg"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 5976,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238432914001yJNcoZrKgcAOkb",
+            "content": {
+              "type": "text",
+              "text": "sjdnn7jcsqr0000gn/T/oc-probe-uCpK1F/work` contains no files or subdirectories—just the standard `.` and `..` directory references that"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6044,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_238432914001yJNcoZrKgcAOkb",
+            "content": {
+              "type": "text",
+              "text": " exist in all directories."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6047,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bce82dffeaE0O0iVL0fTViE",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 10042,
+            "size": 200000,
+            "cost": {
+              "amount": 0.0036169500000000007,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 6047,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 8,
+            "outputTokens": 238,
+            "totalTokens": 19843,
+            "cachedReadTokens": 19306,
+            "cachedWriteTokens": 291
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  }
+}

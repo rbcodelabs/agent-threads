@@ -1,0 +1,161 @@
+{
+  "askedAfterFirst": 1,
+  "askedTotal": 1,
+  "r1": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 1018,
+        "outputTokens": 33,
+        "totalTokens": 15643,
+        "cachedReadTokens": 14592
+      },
+      "_meta": {}
+    }
+  },
+  "r2": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 258,
+        "outputTokens": 33,
+        "totalTokens": 15779,
+        "cachedReadTokens": 15488
+      },
+      "_meta": {}
+    }
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 387,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7be23a5ffejUtYbJfBO2U2EW",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "Use your write tool to create a1.txt containing hi. Be brief."
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2380,
+      "jsonrpc": "2.0",
+      "id": 0,
+      "method": "session/request_permission",
+      "params": {
+        "sessionId": "ses_dc7be23a5ffejUtYbJfBO2U2EW",
+        "toolCall": {
+          "toolCallId": "call_66PGeESY5YuIElm3Glgkxf2x",
+          "name": "write",
+          "title": "a1.txt",
+          "kind": "edit",
+          "status": "pending",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/a1.txt"
+            }
+          ],
+          "rawInput": {
+            "path": "a1.txt",
+            "content": "hi"
+          },
+          "content": [
+            {
+              "type": "diff",
+              "path": "/SANDBOX/work/a1.txt",
+              "oldText": null,
+              "newText": "hi"
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "once",
+            "kind": "allow_once",
+            "name": "Allow once"
+          },
+          {
+            "optionId": "always",
+            "kind": "allow_always",
+            "name": "Always allow"
+          },
+          {
+            "optionId": "reject",
+            "kind": "reject_once",
+            "name": "Reject"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 2380,
+      "jsonrpc": "2.0",
+      "id": 0,
+      "result": {
+        "outcome": {
+          "outcome": "selected",
+          "optionId": "always"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 3848,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 1018,
+          "outputTokens": 33,
+          "totalTokens": 15643,
+          "cachedReadTokens": 14592
+        },
+        "_meta": {}
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 3848,
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7be23a5ffejUtYbJfBO2U2EW",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "Use your write tool to create a2.txt containing hi. Be brief."
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 5734,
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 258,
+          "outputTokens": 33,
+          "totalTokens": 15779,
+          "cachedReadTokens": 15488
+        },
+        "_meta": {}
+      }
+    }
+  ]
+}

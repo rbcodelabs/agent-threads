@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "error": {
+    "code": -32601,
+    "message": "\"Method not found\": session/does_not_exist",
+    "data": {
+      "method": "session/does_not_exist"
+    }
+  }
+}
