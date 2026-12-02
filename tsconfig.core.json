@@ -22,6 +22,8 @@
     "src/AgentProfiles.ts",
     "src/AntigravitySession.ts",
     "src/ClaudeSession.ts",
+    "src/CodexAcpProfile.ts",
+    "src/CodexAcpSession.ts",
     "src/CodexRawLog.ts",
     "src/CodexSession.ts",
     "src/HarnessFactory.ts",
