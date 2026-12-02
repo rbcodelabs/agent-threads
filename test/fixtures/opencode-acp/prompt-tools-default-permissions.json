@@ -1,0 +1,291 @@
+{
+  "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+  "permissionRequests": 0,
+  "result": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 1064,
+        "outputTokens": 74,
+        "totalTokens": 15730,
+        "cachedReadTokens": 14592
+      },
+      "_meta": {}
+    }
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 458,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "Use your write tool to create hello.txt containing the word hi, then run `echo done` with your bash tool. Be brief."
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2612,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_5TeHchF4eflgv3LNTn9kw9nX",
+          "name": "write",
+          "title": "write",
+          "kind": "edit",
+          "status": "pending",
+          "locations": [],
+          "rawInput": {}
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2612,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_5TeHchF4eflgv3LNTn9kw9nX",
+          "status": "in_progress",
+          "kind": "edit",
+          "title": "write",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/hello.txt"
+            }
+          ],
+          "rawInput": {
+            "path": "hello.txt",
+            "content": "hi"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2612,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_w3SYuNrMapisbCEHtHzqhNsz",
+          "name": "shell",
+          "title": "shell",
+          "kind": "execute",
+          "status": "pending",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "cwd": "/SANDBOX/work"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2614,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_w3SYuNrMapisbCEHtHzqhNsz",
+          "status": "in_progress",
+          "kind": "execute",
+          "title": "echo done",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "command": "echo done",
+            "cwd": "/SANDBOX/work"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2618,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_5TeHchF4eflgv3LNTn9kw9nX",
+          "status": "completed",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/hello.txt"
+            }
+          ],
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Created file successfully: hello.txt"
+              }
+            }
+          ],
+          "rawOutput": {
+            "metadata": {
+              "truncated": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2621,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_w3SYuNrMapisbCEHtHzqhNsz",
+          "status": "in_progress",
+          "kind": "execute",
+          "title": "echo done",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "command": "echo done",
+            "cwd": "/SANDBOX/work"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2635,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_w3SYuNrMapisbCEHtHzqhNsz",
+          "status": "completed",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "done\n"
+              }
+            }
+          ],
+          "rawOutput": {
+            "metadata": {
+              "status": "completed",
+              "truncated": false,
+              "exit": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 3758,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "msg_238418774001rTspksNzp96OZK",
+          "content": {
+            "type": "text",
+            "text": "Created hello.txt with content \"hi\" and ran the command `echo done`. Output of the command"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 4176,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "msg_238418774001rTspksNzp96OZK",
+          "content": {
+            "type": "text",
+            "text": " was: done"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 4180,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be811bffeuwaks0mr13uvc3",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 7881,
+          "size": 1047576,
+          "cost": {
+            "amount": 0.0021264,
+            "currency": "USD"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 4180,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 1064,
+          "outputTokens": 74,
+          "totalTokens": 15730,
+          "cachedReadTokens": 14592
+        },
+        "_meta": {}
+      }
+    }
+  ]
+}

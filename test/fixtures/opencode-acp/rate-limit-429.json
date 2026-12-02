@@ -1,0 +1,213 @@
+{
+  "result": {
+    "timeout": true
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 415,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 455,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": {
+              "attempt": 2,
+              "nextRetryAt": "2026-12-02T19:36:44.689Z",
+              "error": {
+                "type": "provider.rate-limit",
+                "message": "Rate limit exceeded: probe",
+                "status": 429,
+                "response": {
+                  "body": "{\"error\":{\"message\":\"Rate limit exceeded: probe\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2494,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2494,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": {
+              "attempt": 3,
+              "nextRetryAt": "2026-12-02T19:36:48.167Z",
+              "error": {
+                "type": "provider.rate-limit",
+                "message": "Rate limit exceeded: probe",
+                "status": 429,
+                "response": {
+                  "body": "{\"error\":{\"message\":\"Rate limit exceeded: probe\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 5966,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 5966,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": {
+              "attempt": 4,
+              "nextRetryAt": "2026-12-02T19:36:57.121Z",
+              "error": {
+                "type": "provider.rate-limit",
+                "message": "Rate limit exceeded: probe",
+                "status": 429,
+                "response": {
+                  "body": "{\"error\":{\"message\":\"Rate limit exceeded: probe\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 14921,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 14921,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": {
+              "attempt": 5,
+              "nextRetryAt": "2026-12-02T19:37:07.025Z",
+              "error": {
+                "type": "provider.rate-limit",
+                "message": "Rate limit exceeded: probe",
+                "status": 429,
+                "response": {
+                  "body": "{\"error\":{\"message\":\"Rate limit exceeded: probe\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 24815,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": null
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 24815,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bda47dffedWqFvDO3CiCF1m",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "opencode/retry": {
+              "attempt": 6,
+              "nextRetryAt": "2026-12-02T19:37:18.568Z",
+              "error": {
+                "type": "provider.rate-limit",
+                "message": "Rate limit exceeded: probe",
+                "status": 429,
+                "response": {
+                  "body": "{\"error\":{\"message\":\"Rate limit exceeded: probe\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

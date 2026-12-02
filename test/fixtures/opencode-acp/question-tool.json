@@ -1,0 +1,480 @@
+{
+  "formCapability": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 8022,
+          "outputTokens": 77,
+          "totalTokens": 15779,
+          "cachedReadTokens": 7680
+        },
+        "_meta": {}
+      }
+    },
+    "toolsCalled": [
+      "question:other"
+    ],
+    "agentToClientRequests": [
+      {
+        "method": "elicitation/create",
+        "params": {
+          "mode": "form",
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "toolCallId": "call_SmSv8MjWokz64xPXm6HiaYjU",
+          "message": "Questions",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "q0": {
+                "type": "string",
+                "title": "Color choice",
+                "description": "Which color: red or blue?",
+                "oneOf": [
+                  {
+                    "const": "red",
+                    "title": "red",
+                    "description": "Choose red color"
+                  },
+                  {
+                    "const": "blue",
+                    "title": "blue",
+                    "description": "Choose blue color"
+                  }
+                ]
+              },
+              "q0_custom": {
+                "type": "string",
+                "title": "Color choice (other)",
+                "description": "Type your own answer"
+              }
+            },
+            "required": []
+          }
+        }
+      }
+    ],
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 2273,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_SmSv8MjWokz64xPXm6HiaYjU",
+            "name": "question",
+            "title": "question",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2273,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_SmSv8MjWokz64xPXm6HiaYjU",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "question",
+            "locations": [],
+            "rawInput": {
+              "questions": [
+                {
+                  "question": "Which color: red or blue?",
+                  "header": "Color choice",
+                  "options": [
+                    {
+                      "label": "red",
+                      "description": "Choose red color"
+                    },
+                    {
+                      "label": "blue",
+                      "description": "Choose blue color"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2274,
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "elicitation/create",
+        "params": {
+          "mode": "form",
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "toolCallId": "call_SmSv8MjWokz64xPXm6HiaYjU",
+          "message": "Questions",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "q0": {
+                "type": "string",
+                "title": "Color choice",
+                "description": "Which color: red or blue?",
+                "oneOf": [
+                  {
+                    "const": "red",
+                    "title": "red",
+                    "description": "Choose red color"
+                  },
+                  {
+                    "const": "blue",
+                    "title": "blue",
+                    "description": "Choose blue color"
+                  }
+                ]
+              },
+              "q0_custom": {
+                "type": "string",
+                "title": "Color choice (other)",
+                "description": "Type your own answer"
+              }
+            },
+            "required": []
+          }
+        }
+      },
+      {
+        "dir": "out",
+        "tMs": 2274,
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "action": "accept",
+          "content": {
+            "q0": "blue"
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2295,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_SmSv8MjWokz64xPXm6HiaYjU",
+            "status": "completed",
+            "locations": [],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "User has answered your questions: \"Which color: red or blue?\"=\"blue\". You can now continue with the user's answers in mind."
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "answers": [
+                  [
+                    "blue"
+                  ]
+                ],
+                "truncated": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3329,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384223120016ViSzUkZRSmrKB",
+            "content": {
+              "type": "text",
+              "text": "You chose: blue."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3439,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bde46cffeE3Yod751ArNBvm",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 7902,
+            "size": 1047576,
+            "cost": {
+              "amount": 0.0042196000000000004,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3440,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 8022,
+            "outputTokens": 77,
+            "totalTokens": 15779,
+            "cachedReadTokens": 7680
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  },
+  "noElicitationCapability": {
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 365,
+          "outputTokens": 100,
+          "totalTokens": 15825,
+          "cachedReadTokens": 15360
+        },
+        "_meta": {}
+      }
+    },
+    "toolsCalled": [
+      "question:other"
+    ],
+    "agentToClientRequests": [],
+    "frames": [
+      {
+        "dir": "in",
+        "tMs": 2376,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_5Va856pKvsjXkBM7qwx6hd8Y",
+            "name": "question",
+            "title": "question",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2376,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_5Va856pKvsjXkBM7qwx6hd8Y",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "question",
+            "locations": [],
+            "rawInput": {
+              "questions": [
+                {
+                  "question": "Which color: red or blue?",
+                  "header": "Choose a color",
+                  "options": [
+                    {
+                      "label": "red",
+                      "description": "Choose red color"
+                    },
+                    {
+                      "label": "blue",
+                      "description": "Choose blue color"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 2401,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_5Va856pKvsjXkBM7qwx6hd8Y",
+            "status": "failed",
+            "kind": "other",
+            "title": "question",
+            "locations": [],
+            "rawInput": {
+              "questions": [
+                {
+                  "question": "Which color: red or blue?",
+                  "header": "Choose a color",
+                  "options": [
+                    {
+                      "label": "red",
+                      "description": "Choose red color"
+                    },
+                    {
+                      "label": "blue",
+                      "description": "Choose blue color"
+                    }
+                  ]
+                }
+              ]
+            },
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "The question couldn't be shown to the user in this client. Continue without an answer: make reasonable assumptions and state them, or ask the user in your reply if you can't proceed."
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {},
+              "error": "The question couldn't be shown to the user in this client. Continue without an answer: make reasonable assumptions and state them, or ask the user in your reply if you can't proceed."
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3450,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384230f0001DMD5BOn4wzjZSM",
+            "content": {
+              "type": "text",
+              "text": "The question tool is not supported in this client,"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3622,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384230f0001DMD5BOn4wzjZSM",
+            "content": {
+              "type": "text",
+              "text": " so I will ask you directly:\n\n"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3725,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384230f0001DMD5BOn4wzjZSM",
+            "content": {
+              "type": "text",
+              "text": "Which color do you choose: red or blue"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3831,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "msg_2384230f0001DMD5BOn4wzjZSM",
+            "content": {
+              "type": "text",
+              "text": "?"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3883,
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "ses_dc7bdd6edffeVt0ySAisG5oLYj",
+          "update": {
+            "sessionUpdate": "usage_update",
+            "used": 7947,
+            "size": 1047576,
+            "cost": {
+              "amount": 0.0019636000000000002,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      {
+        "dir": "in",
+        "tMs": 3883,
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 365,
+            "outputTokens": 100,
+            "totalTokens": 15825,
+            "cachedReadTokens": 15360
+          },
+          "_meta": {}
+        }
+      }
+    ]
+  }
+}

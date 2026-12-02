@@ -1,0 +1,350 @@
+{
+  "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+  "result": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "stopReason": "cancelled",
+      "usage": {
+        "inputTokens": 7806,
+        "outputTokens": 49,
+        "totalTokens": 7855
+      },
+      "_meta": {}
+    }
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 399,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "Use your write tool to create ask.txt containing the word hi, then run `echo done` with your bash tool. Be brief, do not retry if refused."
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1899,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_QaT56Ck5OcR0WIbFeVHSR5US",
+          "name": "write",
+          "title": "write",
+          "kind": "edit",
+          "status": "pending",
+          "locations": [],
+          "rawInput": {}
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1899,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_QaT56Ck5OcR0WIbFeVHSR5US",
+          "status": "in_progress",
+          "kind": "edit",
+          "title": "write",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/ask.txt"
+            }
+          ],
+          "rawInput": {
+            "path": "ask.txt",
+            "content": "hi"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1899,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_vhHRSOtxoYIzP21eLJKXIzZB",
+          "name": "shell",
+          "title": "shell",
+          "kind": "execute",
+          "status": "pending",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "cwd": "/SANDBOX/work"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1900,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_vhHRSOtxoYIzP21eLJKXIzZB",
+          "status": "in_progress",
+          "kind": "execute",
+          "title": "echo done",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "command": "echo done",
+            "cwd": "/SANDBOX/work"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1901,
+      "jsonrpc": "2.0",
+      "id": 0,
+      "method": "session/request_permission",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "toolCall": {
+          "toolCallId": "call_QaT56Ck5OcR0WIbFeVHSR5US",
+          "name": "write",
+          "title": "ask.txt",
+          "kind": "edit",
+          "status": "pending",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/ask.txt"
+            }
+          ],
+          "rawInput": {
+            "path": "ask.txt",
+            "content": "hi"
+          },
+          "content": [
+            {
+              "type": "diff",
+              "path": "/SANDBOX/work/ask.txt",
+              "oldText": null,
+              "newText": "hi"
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "once",
+            "kind": "allow_once",
+            "name": "Allow once"
+          },
+          {
+            "optionId": "always",
+            "kind": "allow_always",
+            "name": "Always allow"
+          },
+          {
+            "optionId": "reject",
+            "kind": "reject_once",
+            "name": "Reject"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 1901,
+      "jsonrpc": "2.0",
+      "id": 0,
+      "result": {
+        "outcome": {
+          "outcome": "selected",
+          "optionId": "once"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1909,
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "session/request_permission",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "toolCall": {
+          "toolCallId": "call_vhHRSOtxoYIzP21eLJKXIzZB",
+          "name": "shell",
+          "title": "echo done",
+          "kind": "execute",
+          "status": "pending",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "command": "echo done",
+            "cwd": "/SANDBOX/work"
+          }
+        },
+        "options": [
+          {
+            "optionId": "once",
+            "kind": "allow_once",
+            "name": "Allow once"
+          },
+          {
+            "optionId": "always",
+            "kind": "allow_always",
+            "name": "Always allow"
+          },
+          {
+            "optionId": "reject",
+            "kind": "reject_once",
+            "name": "Reject"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 1909,
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "outcome": {
+          "outcome": "selected",
+          "optionId": "reject"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1911,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_QaT56Ck5OcR0WIbFeVHSR5US",
+          "status": "completed",
+          "locations": [
+            {
+              "path": "/SANDBOX/work/ask.txt"
+            }
+          ],
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Created file successfully: ask.txt"
+              }
+            }
+          ],
+          "rawOutput": {
+            "metadata": {
+              "truncated": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1927,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_vhHRSOtxoYIzP21eLJKXIzZB",
+          "status": "failed",
+          "kind": "execute",
+          "title": "echo done",
+          "locations": [
+            {
+              "path": "/SANDBOX/work"
+            }
+          ],
+          "rawInput": {
+            "command": "echo done",
+            "cwd": "/SANDBOX/work"
+          },
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "The user declined this tool call"
+              }
+            }
+          ],
+          "rawOutput": {
+            "metadata": {},
+            "error": "The user declined this tool call"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1929,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be70f1ffeESlfvnF6i1Tlqb",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 7855,
+          "size": 1047576,
+          "cost": {
+            "amount": 0.0033212000000000003,
+            "currency": "USD"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1929,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "cancelled",
+        "usage": {
+          "inputTokens": 7806,
+          "outputTokens": 49,
+          "totalTokens": 7855
+        },
+        "_meta": {}
+      }
+    }
+  ]
+}

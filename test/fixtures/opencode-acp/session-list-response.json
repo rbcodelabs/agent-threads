@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "sessions": [
+      {
+        "sessionId": "ses_dc7be8be7ffeHfEy2zqdc904Le",
+        "cwd": "/SANDBOX/work",
+        "title": "New session - 2026-12-02T19:35:43.391Z",
+        "updatedAt": "2026-12-02T19:35:43.391Z"
+      }
+    ],
+    "nextCursor": "eyJvcmRlciI6ImRlc2MiLCJkaXJlY3RvcnkiOiIvdmFyL2ZvbGRlcnMvbDUvdnN5YnpkZDkwcTVnZ3NqZG5uN2pjc3FyMDAwMGduL1Qvb2MtcHJvYmUtZEJKRkxlL3dvcmsiLCJhbmNob3IiOnsiaWQiOiJzZXNfZGM3YmU4YmU3ZmZlSGZFeTJ6cWRjOTA0TGUiLCJ0aW1lIjoxNzk2MjQwMTQzMzkxLCJkaXJlY3Rpb24iOiJuZXh0In19"
+  }
+}

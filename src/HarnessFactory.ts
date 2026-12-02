@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CodexSession } from './CodexSession';
 import { OpenCodeSession } from './OpenCodeSession';
+import { OpenCodeAcpSession } from './OpenCodeAcpSession';
 import { AntigravitySession } from './AntigravitySession';
 import { ReplaySession, parseReplayScript, type ReplayScript } from './ReplaySession';
 import { ThreadSession } from './ThreadSession';
@@ -65,6 +66,8 @@ export function createHarnessSession(
     case 'codex':
       return new CodexSession(settings.codexBinaryPath);
     case 'opencode':
+      // Hidden spike setting: anything but exactly 'acp' (absent, invalid, daemon-built settings) keeps the HTTP transport.
+      if (settings.openCodeTransport === 'acp') return new OpenCodeAcpSession(settings.opencodeBinaryPath || 'opencode');
       return new OpenCodeSession(settings.opencodeBinaryPath || 'opencode');
     case 'antigravity':
       return new AntigravitySession(settings.antigravityBinaryPath || 'agy');

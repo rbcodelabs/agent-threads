@@ -1,0 +1,94 @@
+{
+  "result": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 7788,
+        "outputTokens": 3,
+        "totalTokens": 7791
+      },
+      "_meta": {}
+    }
+  },
+  "requestShape": {
+    "prompt": [
+      "text",
+      "image(mimeType image/png, base64 data)"
+    ]
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 398,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "ses_dc7bdec68ffee0zmaH1b9d52N3",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "What single color is this image? Reply with one word."
+          },
+          {
+            "type": "image",
+            "mimeType": "image/png",
+            "data": "<base64 16x16 red png>"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 1662,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bdec68ffee0zmaH1b9d52N3",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "msg_2384213bb001B6PdWJXruhhBgv",
+          "content": {
+            "type": "text",
+            "text": "Red"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2057,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7bdec68ffee0zmaH1b9d52N3",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 7791,
+          "size": 1047576,
+          "cost": {
+            "amount": 0.0032322,
+            "currency": "USD"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 2057,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 7788,
+          "outputTokens": 3,
+          "totalTokens": 7791
+        },
+        "_meta": {}
+      }
+    }
+  ]
+}

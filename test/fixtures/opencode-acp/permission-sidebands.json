@@ -1,0 +1,10 @@
+{
+  "env": {
+    "permissionRequests": 0,
+    "stopReason": "end_turn"
+  },
+  "projectFile": {
+    "permissionRequests": 1,
+    "stopReason": "end_turn"
+  }
+}

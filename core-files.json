@@ -27,6 +27,7 @@
     "src/CodexSession.ts",
     "src/HarnessFactory.ts",
     "src/HarnessSession.ts",
+    "src/OpenCodeAcpSession.ts",
     "src/OpenCodeHostTools.ts",
     "src/OpenCodeSession.ts",
     "src/PeerSkills.ts",

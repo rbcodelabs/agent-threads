@@ -1,0 +1,391 @@
+{
+  "setModePlan": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {}
+  },
+  "setConfigModeBuild": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+      "configOptions": [
+        {
+          "id": "model",
+          "name": "Model",
+          "category": "model",
+          "type": "select",
+          "currentValue": "vercel/openai/gpt-4.1-mini",
+          "options": [
+            {
+              "value": "llm-server/gemma4:12b",
+              "name": "llm-server/gemma4 12b"
+            },
+            {
+              "value": "llm-server/gpt-oss:20b",
+              "name": "llm-server/gpt-oss 20b"
+            },
+            {
+              "value": "llm-server/qwen3.5:9b",
+              "name": "llm-server/qwen 9b"
+            },
+            {
+              "value": "openai/chatgpt-image-latest",
+              "name": "openai/chatgpt-image-latest"
+            },
+            {
+              "value": "openai/gpt-daybreak-blue-latest",
+              "name": "openai/Daybreak Blue"
+            },
+            {
+              "value": "vercel/openai/gpt-4.1-mini",
+              "name": "vercel/GPT-4.1 mini"
+            }
+          ],
+          "_probeNote": "trimmed from 402 options"
+        },
+        {
+          "id": "mode",
+          "name": "Session Mode",
+          "category": "mode",
+          "type": "select",
+          "currentValue": "plan",
+          "options": [
+            {
+              "value": "build",
+              "name": "Build",
+              "description": "The default agent. Executes tools based on configured permissions."
+            },
+            {
+              "value": "plan",
+              "name": "Plan",
+              "description": "Read-only agent for exploring the codebase and planning work before implementation."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "setConfigModeBad": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params: mode not found: nonexistent",
+      "data": {
+        "mode": "nonexistent"
+      }
+    }
+  },
+  "setModeBuild": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {}
+  },
+  "setModel": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "error": {
+      "code": -32601,
+      "message": "\"Method not found\": session/set_model",
+      "data": {
+        "method": "session/set_model"
+      }
+    }
+  },
+  "frames": [
+    {
+      "dir": "out",
+      "tMs": 353,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/set_mode",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "modeId": "plan"
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 362,
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {}
+    },
+    {
+      "dir": "out",
+      "tMs": 362,
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "session/set_config_option",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "configId": "mode",
+        "value": "build"
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 363,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "update": {
+          "sessionUpdate": "config_option_update",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "vercel/openai/gpt-4.1-mini",
+              "options": [
+                {
+                  "value": "llm-server/gemma4:12b",
+                  "name": "llm-server/gemma4 12b"
+                },
+                {
+                  "value": "llm-server/gpt-oss:20b",
+                  "name": "llm-server/gpt-oss 20b"
+                },
+                {
+                  "value": "llm-server/qwen3.5:9b",
+                  "name": "llm-server/qwen 9b"
+                },
+                {
+                  "value": "openai/chatgpt-image-latest",
+                  "name": "openai/chatgpt-image-latest"
+                },
+                {
+                  "value": "openai/gpt-daybreak-blue-latest",
+                  "name": "openai/Daybreak Blue"
+                },
+                {
+                  "value": "vercel/openai/gpt-4.1-mini",
+                  "name": "vercel/GPT-4.1 mini"
+                }
+              ],
+              "_probeNote": "trimmed from 402 options"
+            },
+            {
+              "id": "mode",
+              "name": "Session Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "plan",
+              "options": [
+                {
+                  "value": "build",
+                  "name": "Build",
+                  "description": "The default agent. Executes tools based on configured permissions."
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Read-only agent for exploring the codebase and planning work before implementation."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 364,
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": "vercel/openai/gpt-4.1-mini",
+            "options": [
+              {
+                "value": "llm-server/gemma4:12b",
+                "name": "llm-server/gemma4 12b"
+              },
+              {
+                "value": "llm-server/gpt-oss:20b",
+                "name": "llm-server/gpt-oss 20b"
+              },
+              {
+                "value": "llm-server/qwen3.5:9b",
+                "name": "llm-server/qwen 9b"
+              },
+              {
+                "value": "openai/chatgpt-image-latest",
+                "name": "openai/chatgpt-image-latest"
+              },
+              {
+                "value": "openai/gpt-daybreak-blue-latest",
+                "name": "openai/Daybreak Blue"
+              },
+              {
+                "value": "vercel/openai/gpt-4.1-mini",
+                "name": "vercel/GPT-4.1 mini"
+              }
+            ],
+            "_probeNote": "trimmed from 402 options"
+          },
+          {
+            "id": "mode",
+            "name": "Session Mode",
+            "category": "mode",
+            "type": "select",
+            "currentValue": "plan",
+            "options": [
+              {
+                "value": "build",
+                "name": "Build",
+                "description": "The default agent. Executes tools based on configured permissions."
+              },
+              {
+                "value": "plan",
+                "name": "Plan",
+                "description": "Read-only agent for exploring the codebase and planning work before implementation."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 364,
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "session/set_config_option",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "configId": "mode",
+        "value": "nonexistent"
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 364,
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "update": {
+          "sessionUpdate": "config_option_update",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "vercel/openai/gpt-4.1-mini",
+              "options": [
+                {
+                  "value": "llm-server/gemma4:12b",
+                  "name": "llm-server/gemma4 12b"
+                },
+                {
+                  "value": "llm-server/gpt-oss:20b",
+                  "name": "llm-server/gpt-oss 20b"
+                },
+                {
+                  "value": "llm-server/qwen3.5:9b",
+                  "name": "llm-server/qwen 9b"
+                },
+                {
+                  "value": "openai/chatgpt-image-latest",
+                  "name": "openai/chatgpt-image-latest"
+                },
+                {
+                  "value": "openai/gpt-daybreak-blue-latest",
+                  "name": "openai/Daybreak Blue"
+                },
+                {
+                  "value": "vercel/openai/gpt-4.1-mini",
+                  "name": "vercel/GPT-4.1 mini"
+                }
+              ],
+              "_probeNote": "trimmed from 402 options"
+            },
+            {
+              "id": "mode",
+              "name": "Session Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "build",
+              "options": [
+                {
+                  "value": "build",
+                  "name": "Build",
+                  "description": "The default agent. Executes tools based on configured permissions."
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Read-only agent for exploring the codebase and planning work before implementation."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 378,
+      "jsonrpc": "2.0",
+      "id": 6,
+      "error": {
+        "code": -32602,
+        "message": "Invalid params: mode not found: nonexistent",
+        "data": {
+          "mode": "nonexistent"
+        }
+      }
+    },
+    {
+      "dir": "out",
+      "tMs": 378,
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "session/set_mode",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "modeId": "build"
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 381,
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {}
+    },
+    {
+      "dir": "out",
+      "tMs": 382,
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "session/set_model",
+      "params": {
+        "sessionId": "ses_dc7be8a80ffejwpAQB0LbbtAVu",
+        "modelId": "vercel/openai/gpt-4.1-mini"
+      }
+    },
+    {
+      "dir": "in",
+      "tMs": 383,
+      "jsonrpc": "2.0",
+      "id": 8,
+      "error": {
+        "code": -32601,
+        "message": "\"Method not found\": session/set_model",
+        "data": {
+          "method": "session/set_model"
+        }
+      }
+    }
+  ]
+}

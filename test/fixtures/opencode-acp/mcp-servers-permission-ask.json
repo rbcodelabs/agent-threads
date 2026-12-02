@@ -1,0 +1,220 @@
+{
+  "http": {
+    "sessionNewRequestServers": [
+      {
+        "type": "http",
+        "name": "probehost",
+        "url": "http://127.0.0.1:55176/mcp",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "<redacted>"
+          }
+        ]
+      }
+    ],
+    "sessionNewResponse": "ok",
+    "permissionRequests": [
+      {
+        "method": "session/request_permission",
+        "kind": "other",
+        "name": "execute",
+        "title": "execute"
+      },
+      {
+        "method": "session/request_permission",
+        "kind": "other",
+        "name": "execute",
+        "title": "execute"
+      }
+    ],
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 9075,
+          "outputTokens": 87,
+          "totalTokens": 23754,
+          "cachedReadTokens": 14592
+        },
+        "_meta": {}
+      }
+    },
+    "toolFrames": [
+      {
+        "sessionUpdate": "tool_call",
+        "name": "execute",
+        "kind": "other",
+        "status": "pending",
+        "title": "execute",
+        "rawInput": {}
+      },
+      {
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Unable to read MCP resource probe_echo:zebra42: MCP server not found: probe_echo"
+            }
+          }
+        ]
+      },
+      {
+        "sessionUpdate": "tool_call",
+        "name": "execute",
+        "kind": "other",
+        "status": "pending",
+        "title": "execute",
+        "rawInput": {}
+      },
+      {
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "HOST_ECHO:zebra42"
+            }
+          }
+        ]
+      }
+    ],
+    "answer": "The probe_echo tool returned the exact string: \"HOST_ECHO:zebra42\"."
+  },
+  "httpServerSaw": [
+    {
+      "httpMethod": "POST",
+      "url": "/mcp",
+      "rpcMethod": "initialize",
+      "authHeaderSeen": "Bearer <present>",
+      "sessionHeader": null
+    },
+    {
+      "httpMethod": "POST",
+      "url": "/mcp",
+      "rpcMethod": "notifications/initialized",
+      "authHeaderSeen": "Bearer <present>",
+      "sessionHeader": null
+    },
+    {
+      "httpMethod": "GET",
+      "url": "/mcp",
+      "authHeaderSeen": "Bearer <present>",
+      "sessionHeader": null
+    },
+    {
+      "httpMethod": "POST",
+      "url": "/mcp",
+      "rpcMethod": "tools/list",
+      "authHeaderSeen": "Bearer <present>",
+      "sessionHeader": null
+    },
+    {
+      "httpMethod": "POST",
+      "url": "/mcp",
+      "rpcMethod": "tools/call",
+      "authHeaderSeen": "Bearer <present>",
+      "sessionHeader": null
+    }
+  ],
+  "stdio": {
+    "sessionNewRequestServers": [
+      {
+        "name": "probestdio",
+        "command": "node",
+        "args": [
+          "/SANDBOX/stdio-mcp.mjs"
+        ],
+        "env": []
+      }
+    ],
+    "sessionNewResponse": "ok",
+    "permissionRequests": [
+      {
+        "method": "session/request_permission",
+        "kind": "other",
+        "name": "execute",
+        "title": "execute"
+      }
+    ],
+    "result": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 1259,
+          "outputTokens": 87,
+          "totalTokens": 23746,
+          "cachedReadTokens": 22400
+        },
+        "_meta": {}
+      }
+    },
+    "toolFrames": [
+      {
+        "sessionUpdate": "tool_call",
+        "name": "execute",
+        "kind": "other",
+        "status": "pending",
+        "title": "execute",
+        "rawInput": {}
+      },
+      {
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Unknown tool 'opencode_stdio_echo'. Did you mean tools.opencode.list_mcp_resources?\nUse search to find available tools."
+            }
+          }
+        ]
+      },
+      {
+        "sessionUpdate": "tool_call",
+        "name": "execute",
+        "kind": "other",
+        "status": "pending",
+        "title": "execute",
+        "rawInput": {}
+      },
+      {
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "STDIO_ECHO:yak7"
+            }
+          }
+        ]
+      }
+    ],
+    "answer": "The stdio_echo tool was called with the text \"yak7\" and it returned: \"STDIO_ECHO:yak7\"."
+  },
+  "sse": {
+    "sessionNew": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "error": {
+        "code": -32602,
+        "message": "Invalid params: Only stdio and HTTP MCP servers are supported",
+        "data": {
+          "field": "mcpServers"
+        }
+      }
+    }
+  }
+}
