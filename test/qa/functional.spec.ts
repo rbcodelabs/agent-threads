@@ -214,6 +214,18 @@ test.describe('quick actions', () => {
     await expect(page.locator(POP)).toBeVisible();
     await expect(page.locator(`${POP} button`, { hasText: /^Allow/ })).toBeEnabled();
   });
+  test('Allow clicked, popover re-renders with the NEXT queued prompt, a second click ~120ms later (slow double-click) must not approve the unseen prompt', async ({ page }) => {
+    await openPage(page);
+    await page.evaluate((id) => (window as any).__q.perm(id, 2), HIP);
+    await open(page);
+    const allow = page.locator(`${POP} button`, { hasText: /^Allow/ });
+    await allow.click();
+    await page.waitForTimeout(120); // popover has been rebuilt for prompt #2 by now (real worker timing: render lands between the two clicks)
+    await page.locator(`${POP} button`, { hasText: /^Allow/ }).click({ timeout: 2000 }).catch(() => {});
+    const res = await page.evaluate(() => (window as any).__resolutions);
+    console.log('slow double-click Allow, 2 queued prompts => resolutions:', res.length);
+    expect(res, 'second click approved a different, just-appeared prompt').toHaveLength(1);
+  });
   test('stale click: card built for prompt #1, prompt #2 already pending => does nothing, refreshes', async ({ page }) => {
     await openPage(page);
     await page.evaluate((id) => (window as any).__q.perm(id, 2), HIP);
