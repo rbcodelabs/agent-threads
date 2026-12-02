@@ -700,7 +700,7 @@ export class KanbanView extends ItemView {
     if (this.portfolioChipSlot && orchestrators.portfolio) {
       renderOrchestratorChip(this.portfolioChipSlot, { key: 'portfolio', scope: 'Portfolio', fixedLabel: 'Portfolio', thread: orchestrators.portfolio }, this.chipDeps());
     }
-    const chipsOnColumns = this.groupBy === 'project' && !q;
+    const chipsOnColumns = (this.groupBy === 'project' || this.groupBy === 'folder') && !q;
     if (!q) {
       // The Portfolio orchestrator is a chip in every grouping; Project orchestrators only where columns can carry them.
       const ids = new Set([orchestrators.portfolio?.id, ...(chipsOnColumns ? Array.from(orchestrators.byProject.values(), t => t.id) : [])]);
@@ -727,7 +727,7 @@ export class KanbanView extends ItemView {
     }
 
     if (this.groupBy === 'folder') {
-      this.renderFolderBoard(threads);
+      this.renderFolderBoard(threads, orchestrators.byProject, chipsOnColumns, columnChips);
     } else if (this.groupBy === 'project') {
       this.renderProjectColumnsBoard(threads, orchestrators.byProject, chipsOnColumns, columnChips);
     } else if (this.groupBy === 'gallery') {
@@ -1052,7 +1052,7 @@ export class KanbanView extends ItemView {
    * Within each lane the threads are bucketed into the same status columns;
    * empty columns are omitted to keep lanes compact.
    */
-  private renderFolderBoard(threads: Thread[]): void {
+  private renderFolderBoard(threads: Thread[], orchestrators: ReadonlyMap<string, Thread>, showChips: boolean, columnChips: ReadonlyMap<string, Thread>): void {
     const board = this.boardEl.createDiv('ct-kanban-board ct-kanban-swimlanes');
     board.dataset.scrollKey = '__board__';
 
@@ -1062,6 +1062,14 @@ export class KanbanView extends ItemView {
       const bucket = groups.get(group.key);
       if (bucket) bucket.threads.push(t);
       else groups.set(group.key, { ...group, threads: [t] });
+    }
+
+    // A project whose only thread is its orchestrator still needs a lane to carry the chip.
+    if (showChips) {
+      for (const [projectId] of columnChips) {
+        const project = this.manager.getProject(projectId);
+        if (project && !groups.has(`project:${project.id}`)) groups.set(`project:${project.id}`, { key: `project:${project.id}`, label: project.name, threads: [] });
+      }
     }
 
     // Sort lanes alphabetically (case-insensitive) so they stay put as threads
@@ -1077,6 +1085,11 @@ export class KanbanView extends ItemView {
       const iconSpan = titleSpan.createSpan('ct-kanban-lane-icon');
       setIcon(iconSpan, label === UNASSIGNED_GROUP ? 'folder-minus' : 'folder');
       titleSpan.createSpan({ cls: 'ct-kanban-lane-name', text: label });
+      const orchestrator = showChips && key.startsWith('project:') ? orchestrators.get(key.slice('project:'.length)) : undefined;
+      if (orchestrator) {
+        // Sibling of the title (never inside it) so the chip stays a standalone interactive control.
+        renderOrchestratorChip(header, { key, scope: label, thread: orchestrator }, this.chipDeps());
+      }
       header.createSpan({ cls: 'ct-kanban-lane-count', text: String(laneThreads.length) });
 
       const laneBoard = lane.createDiv('ct-kanban-lane-board');

@@ -3208,6 +3208,18 @@ test.describe('Agent Threads UI', () => {
     await shot(page, 'kanban-folder-swimlanes.png', { fullPage: true });
   });
 
+  test('kanban board — group by folder swimlanes with project orchestrator chips', async ({ page }) => {
+    await page.setViewportSize({ width: 1240, height: 820 });
+    await page.goto(`${kanbanUrl}?orchprojects=1`);
+    await page.waitForSelector('.ct-kanban-board');
+    await page.evaluate(() => (window as any).__setGroupBy('folder'));
+    await page.waitForSelector('.ct-kanban-swimlanes');
+    await page.evaluate(() => (window as any).__setOrchState('k-orch-threads', { permission: true, question: true }));
+    await page.waitForSelector('.ct-kanban-lane-header .ct-orch-chip');
+    await page.waitForTimeout(200);
+    await shot(page, 'kanban-folder-swimlanes-orchestrator.png', { fullPage: true });
+  });
+
   test('kanban board — group by project columns', async ({ page }) => {
     await page.setViewportSize({ width: 1240, height: 820 });
     await page.goto(kanbanUrl);
