@@ -8,7 +8,7 @@ export default defineConfig({
   testMatch: ['browser/orchestrator-*.spec.ts', 'qa/**/*.spec.ts'],
   use: {
     ...base.use,
-    launchOptions: { executablePath: process.env.QA_CHROME ?? '/home/rick/.agent-browser/browsers/chrome-155.0.8059.79/chrome', args: ['--no-sandbox'] },
+    launchOptions: { ...(process.env.QA_CHROME ? { executablePath: process.env.QA_CHROME } : {}), args: ['--no-sandbox'] },
   },
-  outputDir: '/tmp/qa-971/test-results',
+  outputDir: process.env.QA_RESULTS ?? '/tmp/qa-971/test-results',
 });
