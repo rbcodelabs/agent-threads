@@ -202,7 +202,7 @@ child-session cancel; `_session/steering`; the host-tool HTTP bridge against rea
 
 ACP buys the Codex path nothing the app-server path lacks (it is the same engine behind a translation layer) and costs real
 capability today. It does let Codex reuse `AcpSession` plumbing the other ACP harnesses already share, and the spike proves a
-working thread costs about 250 lines plus tests. So: keep `codexTransport: 'acp'` hidden and off for experiments, do not migrate users.
+working thread costs about 350 lines of source plus tests. So: keep `codexTransport: 'acp'` hidden and off for experiments, do not migrate users.
 
 Revisit when ALL of these hold: (a) a rate-limit/account-usage channel exists in codex-acp (or the plugin accepts a side
 `app-server` just for it); (b) per-thread network opt-in works without user-authored Codex config; (c) `AcpSession` models ACP v2 child
