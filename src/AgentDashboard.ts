@@ -279,7 +279,8 @@ export class AgentDashboard extends ItemView {
     }
     // A wake-up was registered, fired, or cancelled — re-partition so the
     // thread moves into/out of the "Waiting" group.
-    if (event.type === 'wakeup_changed' || event.type === 'reviewed_changed') {
+    // A staged reply / orchestrator decision changes an orchestrator chip to "Needs input" (the board listens too).
+    if (event.type === 'wakeup_changed' || event.type === 'reviewed_changed' || event.type === 'proposed_reply_changed' || event.type === 'pending_decisions_changed') {
       this.scheduleRender();
       return;
     }
@@ -465,15 +466,17 @@ export class AgentDashboard extends ItemView {
       projects.sort((a, b) => a.key === 'unassigned' ? 1 : b.key === 'unassigned' ? -1 : a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
       for (const project of projects) {
         const projectEl = this.listEl.createEl('section', { cls: 'ct-agents-project', attr: { 'aria-label': project.label } });
-        const header = projectEl.createDiv('ct-agents-project-header');
+        // The chip is a SIBLING of the toggle: a button inside a role=button header is an a11y violation (nested-interactive).
+        const headRow = projectEl.createDiv('ct-agents-project-headrow');
+        const header = headRow.createDiv('ct-agents-project-header');
         const icon = header.createSpan('ct-agents-project-icon');
         setIcon(icon, project.key === 'unassigned' ? 'folder-minus' : 'folder');
         header.createSpan({ cls: 'ct-agents-project-name', text: project.label });
         const projectOrchestrator = project.key.startsWith('project:') ? orchestrators.byProject.get(project.key.slice('project:'.length)) : undefined;
         if (projectOrchestrator) {
-          renderOrchestratorChip(header, { key: project.key, scope: project.label, thread: projectOrchestrator }, this.chipDeps());
+          renderOrchestratorChip(headRow, { key: project.key, scope: project.label, thread: projectOrchestrator }, this.chipDeps());
         }
-        header.createSpan({ cls: 'ct-agents-project-count', text: String(project.threads.length) });
+        headRow.createSpan({ cls: 'ct-agents-project-count', text: String(project.threads.length) });
         const projectCollapsed = this.bindGroupToggle(header, `project:${project.key}`);
         if (projectCollapsed) continue;
         if (mode === 'project-status') this.renderProjectStatuses(projectEl, project.key, project.threads);

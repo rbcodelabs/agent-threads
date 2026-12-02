@@ -8,7 +8,8 @@ import path from 'path';
 import fs from 'fs';
 
 export const HARNESS = 'file://' + path.resolve('test/harness/kanban.html');
-export const OUT = process.env.QA_OUT ?? '/tmp/qa-971/shots';
+/** Review PNGs / findings are only written when QA_OUT is set (CI leaves it unset). */
+export const OUT = process.env.QA_OUT ?? '';
 export const HIP = 'k-orch-hiptrip';
 export const THREADS = 'k-orch-threads';
 export const PORTFOLIO = 'k-orchestrator';
@@ -117,13 +118,14 @@ export async function setLight(page: Page) {
 }
 
 export async function shot(page: Page, theme: Theme, name: string, selector?: string) {
+  if (!OUT) return '';
   const dir = path.join(OUT, theme); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name.endsWith('.png') ? name : `${name}.png`);
   if (selector) await page.locator(selector).first().screenshot({ path: file }); else await page.screenshot({ path: file });
   return file;
 }
 
-export const listChip = (page: Page, key: string) => page.locator(`.ct-agents-project-header .ct-orch-chip[data-orch-key="${key}"]`);
+export const listChip = (page: Page, key: string) => page.locator(`.ct-agents-project-headrow .ct-orch-chip[data-orch-key="${key}"]`);
 export const boardChip = (page: Page, key: string) => page.locator(`.ct-kanban-col-header .ct-orch-chip[data-orch-key="${key}"]`);
 export const portfolioChips = (page: Page) => page.locator('.ct-orch-chip[data-orch-key="portfolio"]');
 
@@ -134,4 +136,4 @@ export async function noPageOverflow(page: Page) {
 }
 
 export const FLIP_FINDINGS: string[] = [];
-export function finding(msg: string) { fs.mkdirSync(OUT, { recursive: true }); fs.appendFileSync(path.join(OUT, 'findings.log'), msg + '\n'); }
+export function finding(msg: string) { if (!OUT) return; fs.mkdirSync(OUT, { recursive: true }); fs.appendFileSync(path.join(OUT, 'findings.log'), msg + '\n'); }

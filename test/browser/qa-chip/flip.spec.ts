@@ -7,7 +7,7 @@ test.describe('popover placement flips', () => {
     await openPage(page, { width: 1100, height: 700, query: 'dashboard=1&orchprojects=1&orch=idle', board: null });
     await setState(page, HIP, { perm: 1, question: true, plan: true, reply: true });
     const chip = listChip(page, 'project:proj-hiptrip');
-    await chip.evaluate((el) => el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'end' }));
+    await chip.evaluate((el) => el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'end' }));
     const c = (await chip.boundingBox())!;
     expect(700 - (c.y + c.height), 'chip should sit near the bottom for this test to mean anything').toBeLessThan(160);
     await chip.click();
@@ -21,7 +21,7 @@ test.describe('popover placement flips', () => {
     await openPage(page, { width: 1100, height: 700, query: 'dashboard=1&orchprojects=1&orch=idle', board: null });
     await setState(page, HIP, { perm: 1, question: true, plan: true, reply: true });
     const chip = listChip(page, 'project:proj-hiptrip');
-    await chip.evaluate((el) => el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'start' }));
+    await chip.evaluate((el) => el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'start' }));
     const c = (await chip.boundingBox())!;
     await chip.click();
     const p = (await page.locator('.ct-orch-pop').boundingBox())!;
@@ -31,9 +31,9 @@ test.describe('popover placement flips', () => {
     await openPage(page, { width: 1100, height: 700, query: 'dashboard=1&orchprojects=1&orch=idle', board: null });
     await setState(page, HIP, { perm: 1, question: true, plan: true, reply: true });
     const chip = listChip(page, 'project:proj-hiptrip');
-    await chip.evaluate((el) => el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'start' }));
+    await chip.evaluate((el) => el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'start' }));
     await chip.click();
-    await chip.evaluate((el) => el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'end' }));
+    await chip.evaluate((el) => el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'end' }));
     await page.waitForTimeout(100);
     const c = (await chip.boundingBox())!; const p = (await page.locator('.ct-orch-pop').boundingBox())!;
     expect(p.y + p.height).toBeLessThanOrEqual(c.y + 0.5);

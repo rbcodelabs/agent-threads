@@ -65,6 +65,7 @@ export function liveChipState(manager: ChipManager, thread: Pick<Thread, 'id' | 
 }
 
 const POP_ID = 'ct-orch-pop';
+const truncate = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 interface Active {
   key: string;
@@ -102,6 +103,10 @@ let pop: HTMLElement | null = null;
 let scrim: HTMLElement | null = null;
 let active: Active | null = null;
 let teardownListeners: (() => void) | null = null;
+let suppressClickUntil = 0;
+/** Action buttons of a prompt that just replaced another stay inert until this time (a double click must not reach the next prompt). */
+let actionsLockedUntil = 0;
+const ACTION_SETTLE_MS = 500;
 
 const isMobile = (doc: Document): boolean => !!doc.defaultView?.matchMedia?.('(max-width: 480px)').matches;
 
@@ -121,22 +126,35 @@ export function renderOrchestratorChip(parent: HTMLElement, spec: OrchestratorCh
   setIcon(icon, 'bot');
   chip.createSpan('ct-orch-chip-dot');
   chip.createSpan({ cls: 'ct-orch-chip-label', text });
-  if (badge !== undefined) chip.createSpan({ cls: 'ct-orch-chip-count', text: String(badge) });
+  if (badge !== undefined) {
+    const count = chip.createSpan({ cls: 'ct-orch-chip-count', attr: { title: `${badge} pending` } });
+    const bell = count.createSpan('ct-orch-chip-count-icon');
+    setIcon(bell, 'bell');
+    count.createSpan({ text: String(badge) });
+  }
 
-  // The chip often sits inside a click/Enter/Space toggle (project header); never let it collapse the group.
-  chip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+  const activate = (): void => {
+    if (!opens) { deps.openThread(spec.thread.id); return; }
+    if (active?.chip === chip) closePopover(true);
+    else openPopover(chip, spec, deps);
+  };
   if (opens) {
     chip.setAttribute('aria-haspopup', 'dialog');
     chip.setAttribute('aria-expanded', 'false');
     chip.setAttribute('aria-controls', POP_ID);
-    chip.addEventListener('click', e => {
-      e.stopPropagation();
-      if (active?.chip === chip) closePopover(true);
-      else openPopover(chip, spec, deps);
-    });
-  } else {
-    chip.addEventListener('click', e => { e.stopPropagation(); deps.openThread(spec.thread.id); });
   }
+  // Both views rebuild every chip on each state event, so a render between mousedown and mouseup would swallow the click.
+  // A mouse press therefore activates immediately and the click that follows it (on whatever element survived) is dropped.
+  chip.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    suppressClickUntil = Date.now() + 600;
+    activate();
+  });
+  chip.addEventListener('click', e => {
+    e.stopPropagation();
+    if (Date.now() < suppressClickUntil) { suppressClickUntil = 0; return; }
+    activate();
+  });
 
   if (active && active.key === spec.key && active.deps.viewId === deps.viewId) rebindActive(chip, spec, deps, opens);
   sweepOrchestratorPopover();
@@ -160,7 +178,9 @@ function ensurePop(doc: Document): HTMLElement {
   if (pop && pop.ownerDocument === doc && pop.isConnected) return pop;
   pop?.remove();
   scrim?.remove();
-  pop = doc.body.createDiv({ cls: 'ct-orch-pop', attr: { id: POP_ID, role: 'dialog', 'aria-modal': 'false' } });
+  // A reloaded plugin may have left the previous generation's nodes behind: duplicate ids would make aria-controls ambiguous.
+  doc.querySelectorAll(`#${POP_ID}, .ct-orch-scrim`).forEach(el => el.remove());
+  pop = doc.body.createDiv({ cls: 'ct-orch-pop', attr: { id: POP_ID, role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': `${POP_ID}-title`, tabindex: '-1' } });
   pop.hidden = true;
   scrim = doc.body.createDiv('ct-orch-scrim');
   scrim.hidden = true;
@@ -169,6 +189,7 @@ function ensurePop(doc: Document): HTMLElement {
 
 function openPopover(chip: HTMLElement, spec: OrchestratorChipSpec, deps: OrchestratorChipDeps): void {
   closePopover(false);
+  actionsLockedUntil = 0;
   const doc = chip.ownerDocument;
   const el = ensurePop(doc);
   active = { key: spec.key, chip, spec, deps, signature: '' };
@@ -227,7 +248,7 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
             // What cannot be seen in full is not approved blind: Deny stays, approving happens in the thread (same rule as the dock tray).
             if (info?.detail && !isFullyShownDetail(info.detail)) container.querySelectorAll('.ct-permission-allow, .ct-permission-always').forEach(b => b.remove());
             if (info?.detail && !isFullyShownDetail(info.detail)) {
-              const review = container.createEl('button', { text: 'Review in thread', cls: 'ct-orch-pop-btn', attr: { type: 'button' } });
+              const review = container.createEl('button', { text: 'Review in thread', cls: 'ct-orch-pop-btn ct-orch-pop-handoff', attr: { type: 'button' } });
               review.addEventListener('click', e => { e.stopPropagation(); openActiveThread(); });
             }
             return container.childElementCount;
@@ -276,7 +297,7 @@ function buildItems(spec: OrchestratorChipSpec, deps: OrchestratorChipDeps, kind
         return { kind, text: decisions.length > 1 ? `${decisions.length} decisions waiting: ${decisions[0].question}` : (decisions[0]?.question ?? 'A decision is waiting'), actions: () => 0 };
       }
       default:
-        return { kind, text: thread.lastError ?? 'The last run failed', actions: () => 0 };
+        return { kind, text: truncate(thread.lastError ?? 'The last run failed', 200), actions: () => 0 };
     }
   });
 }
@@ -298,7 +319,7 @@ function refreshContent(): void {
 
   const header = pop.createEl('header', 'ct-orch-pop-header');
   header.createEl('small', { text: spec.scope === 'Portfolio' ? 'Portfolio Orchestrator' : 'Project Orchestrator' });
-  header.createEl('strong', { text: spec.scope === 'Portfolio' ? 'Needs your attention' : spec.scope });
+  header.createEl('strong', { attr: { id: `${POP_ID}-title` }, text: spec.scope === 'Portfolio' ? 'Needs your attention' : spec.scope });
 
   const list = pop.createEl('ul', 'ct-orch-pop-items');
   const age = relativeTime(spec.thread.updatedAt);
@@ -310,7 +331,7 @@ function refreshContent(): void {
     li.createDiv({ cls: 'ct-orch-pop-text', text: item.text });
     const acts = li.createDiv('ct-orch-pop-actions');
     if (item.actions(acts) === 0) {
-      const open = acts.createEl('button', { text: 'Open', cls: 'ct-orch-pop-btn', attr: { type: 'button' } });
+      const open = acts.createEl('button', { text: 'Open', cls: 'ct-orch-pop-btn ct-orch-pop-open', attr: { type: 'button' } });
       open.addEventListener('click', e => { e.stopPropagation(); openActiveThread(); });
     }
   }
@@ -322,7 +343,19 @@ function refreshContent(): void {
 
   const newList = pop.querySelector('.ct-orch-pop-items');
   if (newList) newList.scrollTop = scrollTop;
-  if (hadFocus) pop.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  // A rebuilt popover may hold a prompt the user has not seen: keep focus on the dialog, never on one of its action buttons.
+  if (hadFocus) pop.focus({ preventScroll: true });
+  applyActionLock();
+}
+
+/** Disables the quick-action buttons (not Open) until the settle window after the last answer has passed. */
+function applyActionLock(): void {
+  if (!pop) return;
+  const remaining = actionsLockedUntil - Date.now();
+  if (remaining <= 0) return;
+  const locked = Array.from(pop.querySelectorAll<HTMLButtonElement>('.ct-orch-pop-actions button')).filter(b => !b.classList.contains('ct-orch-pop-open') && !b.classList.contains('ct-orch-pop-handoff'));
+  for (const b of locked) b.disabled = true;
+  setTimeout(() => { for (const b of locked) if (b.isConnected) b.disabled = false; }, remaining + 20);
 }
 
 function openActiveThread(): void {
@@ -372,14 +405,25 @@ function installListeners(doc: Document): void {
     const index = order.indexOf(doc.activeElement as HTMLElement);
     if (index === -1) return;
     const next = e.shiftKey ? index - 1 : index + 1;
-    if (next < 0 || next >= order.length) { closePopover(false); return; }
+    // Leaving the popover: park focus on the chip and let the browser's Tab continue from there (next to the chip, not the document start).
+    if (next < 0 || next >= order.length) { const chip = active.chip; closePopover(false); chip.focus(); return; }
     e.preventDefault();
     order[next].focus();
   };
   // Scrolling inside the popover's own list must not trigger a reposition.
   const onScroll = (e: Event) => { if (active && pop && !pop.contains(e.target as Node)) placeActive(); };
-  const onResize = () => placeActive();
+  const onResize = () => {
+    // Crossing the 480px breakpoint swaps popover and bottom sheet: the scrim follows.
+    if (scrim && active) scrim.hidden = !isMobile(doc);
+    placeActive();
+  };
   const onScrimClick = () => closePopover(false);
+  // Any answer starts the settle window: the next prompt's buttons are inert until the user could actually have read it.
+  const onActionClick = (e: Event) => {
+    const btn = (e.target as HTMLElement | null)?.closest?.('.ct-orch-pop-actions button');
+    if (btn && !btn.classList.contains('ct-orch-pop-open') && !btn.classList.contains('ct-orch-pop-handoff')) actionsLockedUntil = Date.now() + ACTION_SETTLE_MS;
+  };
+  pop?.addEventListener('click', onActionClick, true);
   doc.addEventListener('click', onClick, true);
   doc.addEventListener('keydown', onKey, true);
   doc.addEventListener('scroll', onScroll, true);
@@ -391,12 +435,17 @@ function installListeners(doc: Document): void {
     doc.removeEventListener('scroll', onScroll, true);
     view?.removeEventListener('resize', onResize);
     scrim?.removeEventListener('click', onScrimClick);
+    pop?.removeEventListener('click', onActionClick, true);
   };
 }
 
-/** Test hook: drop module state between tests. */
-export function resetOrchestratorChipForTests(): void {
+/** Plugin unload: close the popover and remove its nodes from <body> (a reload would otherwise leave duplicates). */
+export function disposeOrchestratorChip(): void {
+  actionsLockedUntil = 0;
+  suppressClickUntil = 0;
   closePopover(false);
   pop?.remove(); scrim?.remove();
   pop = null; scrim = null;
 }
+
+export const resetOrchestratorChipForTests = disposeOrchestratorChip;

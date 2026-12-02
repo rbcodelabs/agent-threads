@@ -15,7 +15,7 @@ for (const [label, name] of NAMES) {
     await page.evaluate((n) => { (window as any).__renameProject('proj-hiptrip', n); (window as any).__list.render(); }, name);
     await setState(page, HIP, { perm: 1, question: true });
     await noPageOverflow(page);
-    for (const [where, chip, header] of [['list', listChip(page, 'project:proj-hiptrip'), '.ct-agents-project-header'], ['board', boardChip(page, 'project:proj-hiptrip'), '.ct-kanban-col-header']] as const) {
+    for (const [where, chip, header] of [['list', listChip(page, 'project:proj-hiptrip'), '.ct-agents-project-headrow'], ['board', boardChip(page, 'project:proj-hiptrip'), '.ct-kanban-col-header']] as const) {
       const m = await chip.evaluate((c, sel) => { const h = c.closest(sel) as HTMLElement; const hb = h.getBoundingClientRect(), cb = c.getBoundingClientRect(); const cnt = h.querySelector('.ct-agents-project-count, .ct-kanban-col-count')?.getBoundingClientRect(); return { chipInside: cb.left >= hb.left - 0.5 && cb.right <= hb.right + 0.5, countInside: !cnt || cnt.right <= hb.right + 0.5, hOverflow: h.scrollWidth > h.clientWidth + 1, chipW: cb.width }; }, header);
       expect(m, `${where}`).toMatchObject({ chipInside: true, countInside: true, hOverflow: false });
       await chip.click();
@@ -120,7 +120,7 @@ test('scrolling the list while open keeps the popover attached to the chip; chip
   await openPage(page, { width: 1100, height: 700, query: 'dashboard=1&orchprojects=1&orch=idle', board: null });
   await setState(page, HIP, { perm: 1 });
   const chip = listChip(page, 'project:proj-hiptrip');
-  await chip.evaluate((el) => el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'center' }));
+  await chip.evaluate((el) => el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'center' }));
   await chip.click();
   await page.locator('.ct-agents-list').evaluate((l) => { l.scrollTop += 60; });
   await page.waitForTimeout(100);

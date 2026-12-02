@@ -85,7 +85,7 @@ test.describe('search, archived, stale ids, moves', () => {
     await setState(page, HIP, { perm: 1 });
     await page.evaluate(async () => { const l = (window as any).__list; l.plugin.settings.agentsShowArchived = true; if (l.loadArchived) await l.loadArchived(); l.archivedThreads = await l.plugin.loadArchivedThreads(); l.render(); });
     await page.waitForTimeout(150);
-    await expect(page.locator('.ct-agents-project-header:has(.ct-orch-chip-needs)')).toHaveCount(1);
+    await expect(page.locator('.ct-agents-project-headrow:has(.ct-orch-chip-needs)')).toHaveCount(1);
     expect(await page.locator('.ct-agents-project').count()).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });

@@ -3,11 +3,11 @@
  * @vitest-environment jsdom
  */
 import '../setup/obsidian-dom';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../src/ClaudeSession', () => ({ formatToolName: (n: string) => n }));
 
-import { renderOrchestratorChip, resetOrchestratorChipForTests, sweepOrchestratorPopover, closeOrchestratorPopoverFor, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
+import { renderOrchestratorChip, resetOrchestratorChipForTests, sweepOrchestratorPopover, closeOrchestratorPopoverFor, disposeOrchestratorChip, type ChipManager, type OrchestratorChipDeps } from '../../src/orchestratorChip';
 import type { Thread } from '../../src/types';
 
 interface FakeState { running?: boolean; permission?: boolean; question?: boolean; plan?: boolean; promptId?: number }
@@ -247,5 +247,100 @@ describe('orchestrator chip', () => {
     expect(chip.classList.contains('ct-orch-chip-failed')).toBe(true);
     chip.click();
     expect(document.getElementById('ct-orch-pop')!.textContent).toContain('rate limited');
+  });
+
+  it('names the dialog from its header and keeps a single #ct-orch-pop', () => {
+    const { chip } = setup({ plan: true });
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    const label = document.getElementById(pop.getAttribute('aria-labelledby')!)!;
+    expect(label.textContent).toBe('Acme');
+    expect(document.querySelectorAll('#ct-orch-pop').length).toBe(1);
+  });
+
+  it('plugin unload removes the popover and scrim from <body>; a stray generation is swept on next open', () => {
+    const { chip } = setup({ plan: true });
+    chip.click();
+    disposeOrchestratorChip();
+    expect(document.getElementById('ct-orch-pop')).toBeNull();
+    expect(document.querySelector('.ct-orch-scrim')).toBeNull();
+    const stray = document.createElement('div');
+    stray.id = 'ct-orch-pop';
+    document.body.appendChild(stray);
+    const again = setup({ plan: true });
+    again.chip.click();
+    expect(document.querySelectorAll('#ct-orch-pop').length).toBe(1);
+  });
+
+  it('truncates a very long failure message (Open shows the rest)', () => {
+    const { chip } = setup({}, { lastError: 'x'.repeat(5000) });
+    chip.click();
+    const text = document.getElementById('ct-orch-pop')!.querySelector('.ct-orch-pop-text')!.textContent!;
+    expect(text.length).toBeLessThanOrEqual(200);
+    expect(text.endsWith('…')).toBe(true);
+  });
+
+  it('Tab past the last button parks focus on the chip so Tab continues next to it', () => {
+    const { chip } = setup({ plan: true });
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    Array.from(pop.querySelectorAll<HTMLElement>('button')).pop()!.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(chip);
+  });
+
+  it('a mouse press activates at once and the click after a re-render is not a second toggle', () => {
+    const { host, chip, spec, deps } = setup({ plan: true });
+    chip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    // jsdom's PointerEvent lacks pointerType: stamp it
+    expect(document.getElementById('ct-orch-pop')).toBeNull(); // not a mouse pointer: ignored
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 0 });
+    Object.defineProperty(down, 'pointerType', { value: 'mouse' });
+    chip.dispatchEvent(down);
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
+    host.empty();
+    const fresh = renderOrchestratorChip(host, spec, deps);
+    fresh.click(); // the click that completes the press: swallowed, popover stays open
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(false);
+    fresh.click(); // a later click toggles
+    expect(document.getElementById('ct-orch-pop')!.hidden).toBe(true);
+  });
+});
+
+describe('orchestrator chip — settle window after an answer', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetOrchestratorChipForTests(); document.body.innerHTML = ''; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  for (const gap of [100, 150]) {
+    it(`a second Allow ${gap}ms after the first does not approve the next queued prompt`, () => {
+      const { host, chip, spec, deps, resolvePermission, state } = setup({ permission: true });
+      chip.click();
+      const pop = document.getElementById('ct-orch-pop')!;
+      pop.querySelector<HTMLElement>('.ct-permission-allow')!.click();
+      expect(resolvePermission).toHaveBeenCalledTimes(1);
+      // The manager moves on to queued prompt #2 and the views re-render.
+      state.promptId = 2;
+      host.empty();
+      renderOrchestratorChip(host, spec, deps);
+      vi.advanceTimersByTime(gap);
+      const allow = pop.querySelector<HTMLButtonElement>('.ct-permission-allow')!;
+      expect(allow.disabled).toBe(true);
+      allow.click();
+      expect(resolvePermission).toHaveBeenCalledTimes(1);
+      // Once the user could have read prompt #2 it is answerable again.
+      vi.advanceTimersByTime(600);
+      expect(pop.querySelector<HTMLButtonElement>('.ct-permission-allow')!.disabled).toBe(false);
+    });
+  }
+
+  it('never moves focus onto an action button of a rebuilt prompt', () => {
+    const { host, chip, spec, deps, state } = setup({ permission: true });
+    chip.click();
+    const pop = document.getElementById('ct-orch-pop')!;
+    expect(pop.contains(document.activeElement)).toBe(true);
+    state.promptId = 2;
+    host.empty();
+    renderOrchestratorChip(host, spec, deps);
+    expect(document.activeElement).toBe(pop);
   });
 });

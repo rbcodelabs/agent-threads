@@ -43,8 +43,11 @@ async function openList(page: Page, width = 360, height = 800) {
   await page.evaluate(([n]) => (window as any).__renameProject('proj-hiptrip', n), [LONG_NAME]);
 }
 
-const hipChip = (page: Page) => page.locator('.ct-agents-project-header .ct-orch-chip[data-orch-key="project:proj-hiptrip"]');
-const hipHeader = (page: Page) => page.locator('.ct-agents-project-header:has(.ct-orch-chip[data-orch-key="project:proj-hiptrip"])');
+const hipChip = (page: Page) => page.locator('.ct-agents-project-headrow .ct-orch-chip[data-orch-key="project:proj-hiptrip"]');
+/** The whole header row (toggle + chip + count): geometry. */
+const hipRow = (page: Page) => page.locator('.ct-agents-project-headrow:has(.ct-orch-chip[data-orch-key="project:proj-hiptrip"])');
+/** The toggle (role=button) beside the chip: collapse state and keyboard. */
+const hipHeader = (page: Page) => hipRow(page).locator('.ct-agents-project-header');
 
 test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date('2026-01-15T10:00:00Z')); });
 
@@ -65,7 +68,7 @@ test.describe('orchestrator chip — Agents list', () => {
       if (count) await expect(chip.locator('.ct-orch-chip-count')).toHaveText(count);
       else await expect(chip.locator('.ct-orch-chip-count')).toHaveCount(0);
       await expect(chip.locator('.ct-orch-chip-dot')).toBeVisible();
-      const m = await hipHeader(page).evaluate((h) => {
+      const m = await hipRow(page).evaluate((h) => {
         const hb = h.getBoundingClientRect();
         const name = h.querySelector('.ct-agents-project-name') as HTMLElement;
         const chip = h.querySelector('.ct-orch-chip') as HTMLElement;
@@ -144,7 +147,7 @@ test.describe('orchestrator chip — Agents list', () => {
     await page.locator('#app').evaluate((h) => { (h as HTMLElement).style.height = '700px'; });
     // Collapse nothing; scroll the project header to the bottom edge of the viewport via the list.
     const chip = hipChip(page);
-    await chip.evaluate((el) => { el.closest('.ct-agents-project-header')!.scrollIntoView({ block: 'end' }); });
+    await chip.evaluate((el) => { el.closest('.ct-agents-project-headrow')!.scrollIntoView({ block: 'end' }); });
     await chip.click();
     const box = (await page.locator('.ct-orch-pop').boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);
@@ -185,6 +188,44 @@ test.describe('orchestrator chip — Agents list', () => {
     await expect(row).toHaveCount(0);
     await setState(page, HIP, { plan: true });
     await expect(row).toHaveCount(1);
+  });
+
+  test('the chip is not nested inside the role=button toggle, and an orchestrator-only project still gets a header with its chip', async ({ page }) => {
+    await openList(page, 700, 700);
+    expect(await page.locator('[role="button"] button, button button').count()).toBe(0);
+    await page.evaluate(() => (window as any).__orphanProject('proj-threads'));
+    const only = page.locator('.ct-agents-project-headrow:has(.ct-orch-chip[data-orch-key="project:proj-threads"])');
+    await expect(only).toHaveCount(1);
+    await expect(only.locator('.ct-agents-project-count')).toHaveText('0');
+    await expect(page.locator('.ct-agents-row-title-text', { hasText: 'Agent Threads Orchestrator' })).toHaveCount(0);
+  });
+
+  test('failed chip is red even when the theme does not define --text-error (real Geode only has --color-red)', async ({ page }) => {
+    await openList(page, 700, 700);
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--text-error', 'initial'); // guaranteed-invalid: var() must fall back
+      document.documentElement.style.setProperty('--color-red', 'rgb(224, 108, 117)');
+    });
+    await setState(page, HIP, { error: 'boom' });
+    const dot = hipChip(page).locator('.ct-orch-chip-dot');
+    await expect(dot).toHaveCSS('background-color', 'rgb(224, 108, 117)');
+    await expect(hipChip(page)).toHaveCSS('color', /rgb\(/);
+    await hipChip(page).click();
+    await expect(page.locator('.ct-orch-pop-kind-failed')).toBeVisible();
+  });
+
+  test('popover: dialog is named, buttons are theme-styled, resize across 480px keeps the scrim in step', async ({ page }) => {
+    await openList(page, 700, 700);
+    await setState(page, HIP, { permission: true, question: true, plan: true });
+    await hipChip(page).click();
+    const pop = page.locator('.ct-orch-pop');
+    await expect(pop).toHaveAttribute('aria-labelledby', /.+/);
+    await expect(pop.getByRole('dialog', { name: LONG_NAME })).toBeVisible();
+    await expect(page.locator('.ct-orch-scrim')).toBeHidden();
+    await page.setViewportSize({ width: 400, height: 700 });
+    await expect(page.locator('.ct-orch-scrim')).toBeVisible();
+    await page.setViewportSize({ width: 700, height: 700 });
+    await expect(page.locator('.ct-orch-scrim')).toBeHidden();
   });
 
   test('wide list shows the full label', async ({ page }) => {
