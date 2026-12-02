@@ -423,6 +423,16 @@ const view = dashboardMode
 container.appendChild(view.containerEl);
 void view.onOpen();
 
+// ?both=1 (QA, test/qa): mount the Agents list NEXT TO the board on the same manager, so one state event can be observed in both views.
+if (new URLSearchParams(window.location.search).has('both') && !dashboardMode) {
+  const list = new AgentDashboard(mockLeaf as any, mockPlugin as any);
+  container.style.flexDirection = 'row';
+  list.containerEl.style.cssText = 'flex:none;width:340px;border-right:1px solid #333;';
+  container.insertBefore(list.containerEl, container.firstChild);
+  void list.onOpen();
+  (window as any).__list = list;
+}
+
 // Expose for Playwright
 (window as any).__kanban = view;
 (window as any).__dashboard = view;
