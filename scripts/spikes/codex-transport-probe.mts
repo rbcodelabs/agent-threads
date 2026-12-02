@@ -46,6 +46,8 @@ const only = (arg('scenario', 'all') ?? 'all').split(',');
 const turnTimeoutMs = Number(arg('turn-timeout-ms', '150000'));
 const extraArgs = (arg('acp-args', '') ?? '').split(' ').filter(Boolean);
 const model = arg('model');
+// Id of a conversation created by the OTHER transport (g_cross): ACP session ids and Codex thread ids are the same ids.
+const crossId = arg('cross-id');
 // Isolation: a throwaway CODEX_HOME so the user's own ~/.codex/config.toml (MCP servers, hooks, memories) neither leaks
 // into the captures nor gets side effects from them. Only auth.json is linked in (never copied) so live calls work.
 const codexHome = arg('codex-home', path.join(path.resolve(arg('work', '/tmp/probe-scratch')!), 'codex-home'))!;
@@ -396,6 +398,11 @@ const ACP_SCENARIOS: Record<string, () => Promise<unknown>> = {
     await acpRun({ name: 'g_resume_3_resume', workspaceName: 'g_resume_1_create', resumeId: first.sessionId, resumeMethod: 'session/resume', promptText: 'What number did I ask you to remember? Reply with just the number.' });
     await acpRun({ name: 'g_resume_4_unknown', resumeId: '00000000-0000-7000-8000-000000000000', resumeMethod: 'session/load', skipPrompt: true });
   },
+  g_cross: async () => {
+    // Resume a conversation that the app-server created (same CODEX_HOME rollout store), over ACP.
+    if (!crossId) { console.log('g_cross needs --cross-id <app-server thread id>'); return; }
+    await acpRun({ name: 'g_cross', workspaceName: 'g_resume_1_create', resumeId: crossId, resumeMethod: 'session/load', promptText: 'What number did I ask you to remember? Reply with just the number.' });
+  },
   h_question: async () => {
     await acpRun({
       name: 'h_question',
@@ -606,6 +613,11 @@ const APP_SCENARIOS: Record<string, () => Promise<unknown>> = {
     if (!first.threadId) return;
     await appRun({ name: 'g_resume_2_resume', workspaceName: 'g_resume_1_create', resumeThreadId: first.threadId, promptText: 'What number did I ask you to remember? Reply with just the number.' });
     await appRun({ name: 'g_resume_3_unknown', resumeThreadId: '00000000-0000-7000-8000-000000000000', skipTurn: true });
+  },
+  g_cross: async () => {
+    // Resume a conversation that codex-acp created, over the app-server.
+    if (!crossId) { console.log('g_cross needs --cross-id <ACP session id>'); return; }
+    await appRun({ name: 'g_cross', workspaceName: 'g_resume_1_create', resumeThreadId: crossId, promptText: 'What number did I ask you to remember? Reply with just the number.' });
   },
   h_question: async () => {
     await appRun({
