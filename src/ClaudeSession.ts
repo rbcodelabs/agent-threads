@@ -111,7 +111,7 @@ export interface SessionCallbacks {
   onTaskProgress?: (taskId: string, description: string, lastToolName?: string) => void;
   onTaskNotification?: (taskId: string, status: 'completed' | 'failed' | 'stopped', summary: string) => void;
   onNotification?: (text: string, priority: 'low' | 'medium' | 'high' | 'immediate') => void;
-  onApiRetry?: (attempt: number, maxRetries: number, error: string) => void;
+  onApiRetry?: (attempt: number, maxRetries: number, error: string, meta?: import('./apiRetryFormat').ApiRetryMeta) => void;
   /**
    * Fired when a tool call is auto-denied WITHOUT an interactive permission
    * prompt — e.g. the auto-mode classifier, `dontAsk` mode, a headless-agent
@@ -760,13 +760,18 @@ export class ClaudeSession {
                   sys.priority as 'low' | 'medium' | 'high' | 'immediate',
                 );
                 break;
-              case 'api_retry':
-                callbacks.onApiRetry?.(
-                  sys.attempt as number,
-                  sys.max_retries as number,
-                  sys.error as string,
+              case 'api_retry': {
+                const attempt = sys.attempt as number;
+                const maxRetries = sys.max_retries as number;
+                const error = (sys.error as string) ?? 'unknown';
+                const errorStatus = typeof sys.error_status === 'number' ? sys.error_status : null;
+                const retryDelayMs = typeof sys.retry_delay_ms === 'number' ? sys.retry_delay_ms : undefined;
+                console.warn(
+                  `[AgentThreads] API retry ${attempt}/${maxRetries} (error=${error}, status=${errorStatus ?? 'none'}, delayMs=${retryDelayMs ?? 'unknown'})`,
                 );
+                callbacks.onApiRetry?.(attempt, maxRetries, error, { errorStatus, retryDelayMs });
                 break;
+              }
               case 'permission_denied':
                 callbacks.onPermissionDenied?.(
                   sys.tool_name as string,
