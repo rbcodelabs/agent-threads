@@ -393,7 +393,7 @@ test.describe('orchestrator chip — Agent Board swimlanes', () => {
     await expect(page.getByText('Nothing needs you right now.')).toHaveCount(0);
   });
 
-  test('light theme lane chip is legible', async ({ page }) => {
+  test('light theme lane chip stays inside its header (layout only; contrast verified in QA)', async ({ page }) => {
     await openLanes(page);
     await setLight(page);
     await setState(page, THREADS, { permission: true });
