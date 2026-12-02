@@ -169,6 +169,36 @@ export const SCENARIOS: Scenario[] = [
       .msg('ok').done().state(false)
       .ev({ name: 'onTaskNotification', args: ['bg2', 'failed', 'after the turn'] } as never, 30_000).entries,
   },
+  // ── Phase 1: the events the coordination plane journals ──────────────────────────────────────────────
+  {
+    name: 'coordination: daemon-minted ids, and the journaled notice is the only notice row',
+    category: 'coordination',
+    entries: new JournalBuilder().user('use tool', 'u1').state(true)
+      .ev({ name: 'tool.unavailable', args: { callId: 'c1', server: 'vault', tool: 'search', reason: 'detached', noticed: true } } as never)
+      .ev({ name: 'notice', args: { messageId: 'n-1', status: 'failed', text: 'Host tools unavailable: vault/search needs Geode, which was not connected, so the remote agent carried on without it. Open Geode on this computer and ask again.' } } as never)
+      .ev({ name: 'onMessage', args: ['carried on', []], messageId: 'a-1' } as never).done().state(false)
+      .ev({ name: 'onCompact', args: ['auto', 90000], messageId: 'c-1' } as never, 5_000).entries,
+  },
+  {
+    name: 'coordination: control-plane writes bump the cursor, auto-title and auto-summary do not',
+    category: 'coordination',
+    entries: new JournalBuilder().user('hi', 'u1').msg('hello').done().state(false)
+      .ev({ name: 'thread.meta', args: { field: 'goal', value: 'ship phase 1', bumpsCursor: true } } as never, 10_000)
+      .ev({ name: 'thread.meta', args: { field: 'autoTitle', value: 'Phase 1', bumpsCursor: false } } as never, 10_000)
+      .ev({ name: 'thread.meta', args: { field: 'autoSummary', value: 'shipping', bumpsCursor: false } } as never, 10_000)
+      .ev({ name: 'thread.meta', args: { field: 'title', value: 'Renamed by a person', bumpsCursor: true } } as never, 10_000)
+      .ev({ name: 'thread.meta', args: { field: 'model', value: 'opus', bumpsCursor: true } } as never, 10_000)
+      .ev({ name: 'thread.meta', args: { field: 'permissionMode', value: 'acceptEdits', bumpsCursor: true } } as never, 10_000).entries,
+  },
+  {
+    name: 'coordination: adoption seeds updatedAt (the previous home touched the thread after the last journaled event)',
+    category: 'coordination',
+    // Journal history, then a person renamed/reviewed the thread in Geode (updatedAt moved past every journaled event), then it was
+    // adopted with that updatedAt as the seed. Without the seed the projection would fall back to the last event's time.
+    entries: new JournalBuilder().user('earlier', 'u1').msg('reply').done().state(false)
+      .ev({ name: 'thread.adopted', args: { homeEpoch: 1, seed: { updatedAt: T0 + 1_000 + 250 + 250 + 250 + 5 + 40_000, title: 'From Geode' } } } as never, 60_000)
+      .user('continue', 'u2', undefined, 30_000).msg('ok').done().entries,
+  },
   {
     name: 'assistant cost recorded on the last assistant message only',
     category: 'cost',

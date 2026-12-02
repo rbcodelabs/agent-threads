@@ -38,6 +38,9 @@ import { ensureDir } from './fsutil';
 import { sweepRawLogs } from './logRetention';
 import type { DriverFactory } from './sessionDriver';
 import { ThreadHost } from './threadHost';
+import { CoordinationService } from './coordination/service';
+import { CoordinationStore } from './coordination/store';
+import { buildCoordinationToolDefs } from './coordination/tools';
 import { RawLogWriter } from '../src/RawLogWriter';
 import { setKnownSecretsProvider } from '../src/secretRedaction';
 import { scopeSatisfies, TokenStore } from './tokenStore';
@@ -94,6 +97,8 @@ export interface DaemonHandle {
   readonly url: string;
   readonly tokens: TokenStore;
   readonly threads: ThreadHost;
+  /** The coordination plane; undefined unless `coordination.enabled`. */
+  readonly coordination?: CoordinationService;
   /** The repositories this daemon keeps cloned. */
   readonly repos: ReposManager;
   /** Resolves when the start-up worktree prune and first repo sync have finished (they run in the background). */
@@ -205,6 +210,18 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     repoRoot: config.repoRoot,
     audit,
   });
+  // Coordination plane: off unless config.json says `coordination.enabled`. Off means none of this is constructed.
+  let coordination: CoordinationService | undefined;
+  if (config.coordination?.enabled) {
+    coordination = new CoordinationService({
+      store: new CoordinationStore(join(config.dataDir, 'coordination')),
+      config: config.coordination,
+      host: host.coordinationPort(),
+      ...(options.now ? { now: options.now } : {}),
+    });
+    host.attachCoordination(coordination, (threadId) => buildCoordinationToolDefs(coordination!, threadId));
+    log(`coordination plane ON (${config.coordination.grant ? `grant: ${config.coordination.grant.orchestrators.length} orchestrator(s), maxDepth ${config.coordination.grant.maxDepth}` : 'NO grant: agents have no authority'})`);
+  }
   const skills = new SkillStore(config.dataDir, { inUse: () => host.pluginPathsInUse(), ...(options.now ? { now: options.now } : {}) });
   const controllers = new ControlRegistry();
   controllers.onChange((threadId, owner) => host.setSeatHolder(threadId, owner?.id));
@@ -235,13 +252,14 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     cmdCache: new CommandCache(),
     daemonId,
     epoch,
-    capabilities: capabilitiesFor(config.harness, config.harnesses, config.allowSyncedStdio, updater.autoEnabled, !!signin),
+    capabilities: capabilitiesFor(config.harness, config.harnesses, config.allowSyncedStdio, updater.autoEnabled, !!signin, !!coordination),
     controllers,
     creds,
     repos,
     skills,
     syncedMcp,
     ...(signin ? { signin } : {}),
+    ...(coordination ? { coordination } : {}),
     ...(harnessMaintenance ? { harnessMaintenance } : {}),
     configuredMcpNames: () => new Set(Object.keys(config.mcpServers)),
     checkPath: (path) => describePathAccess(path, sessionPolicy),
@@ -392,6 +410,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     url,
     tokens,
     threads: host,
+    ...(coordination ? { coordination } : {}),
     repos,
     startup,
     recovered,
@@ -404,6 +423,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       if (reaper) clearInterval(reaper);
       for (const c of connections) c.closeWith(1001, 'daemon shutting down');
       host.shutdown();
+      coordination?.close();
       wss.close();
       auditLog.flushSync();
       await closeHttp(http);
@@ -415,6 +435,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       clearInterval(maintenance);
       if (reaper) clearInterval(reaper);
       host.crash();
+      coordination?.close();
       auditLog.flushSync();
       for (const ws of wss.clients) ws.terminate();
       wss.close();

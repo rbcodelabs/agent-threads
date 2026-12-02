@@ -81,6 +81,8 @@ export interface Journal<E> {
   readonly lowWater: number;
   /** Highest seq the retention owner has acknowledged. */
   readonly ackedSeq: number;
+  /** True once retention was lifted (`pinRetention`): size, count and age bounds no longer evict. */
+  readonly pinned: boolean;
   /** Number of retained entries. */
   readonly size: number;
   append(event: E, ts?: number): JournalEntry<E>;
@@ -88,6 +90,11 @@ export interface Journal<E> {
   /** Monotonic: a lower seq than already acked is ignored. Clamped to lastSeq. */
   ack(seq: number): void;
   compact(): CompactionResult;
+  /**
+   * Stop evicting by age, size or count, permanently (a journal the daemon is the HOME of is the thread's record).
+   * Token compaction still applies: it never removes anything a message did not supersede.
+   */
+  pinRetention(): void;
   checkpoint(): Checkpoint<E>;
 }
 
@@ -116,6 +123,7 @@ export class InMemoryJournal<E> implements Journal<E> {
   private _lastSeq: number;
   private _lowWater = 0;
   private _ackedSeq = 0;
+  private _pinned = false;
   // Folded incrementally at append time so a checkpoint is O(1) and survives
   // eviction of the entries it was folded from (an open request must outlive
   // its own journal record).
@@ -171,6 +179,9 @@ export class InMemoryJournal<E> implements Journal<E> {
   get lowWater(): number { return this._lowWater; }
   get ackedSeq(): number { return this._ackedSeq; }
   get size(): number { return this.entries.length; }
+  get pinned(): boolean { return this._pinned; }
+
+  pinRetention(): void { this._pinned = true; }
 
   append(event: E, ts: number = this.now()): JournalEntry<E> {
     const seq = ++this._lastSeq;
@@ -253,7 +264,7 @@ export class InMemoryJournal<E> implements Journal<E> {
 
   private evictExpired(): void {
     const { maxAgeMs } = this.options;
-    if (maxAgeMs === undefined) return;
+    if (maxAgeMs === undefined || this._pinned) return;
     const cutoff = this.now() - maxAgeMs;
     // Eviction is always a prefix so that lowWater stays meaningful.
     let n = 0;
@@ -263,6 +274,7 @@ export class InMemoryJournal<E> implements Journal<E> {
 
   /** @param compactFirst try cheap token compaction before dropping history. */
   private enforceBounds(compactFirst = true): void {
+    if (this._pinned) return;
     const { maxEntries, maxBytes } = this.options;
     const over = () =>
       (maxEntries !== undefined && this.entries.length > maxEntries)

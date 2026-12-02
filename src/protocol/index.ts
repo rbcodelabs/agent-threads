@@ -15,3 +15,4 @@ export * from './journal';
 export * from './journalPolicy';
 export * from './codec';
 export * from './skills';
+export * from './coordination';

@@ -12,7 +12,10 @@
     "src/setupTokenSession.ts",
     "src/toolRouting.ts",
     "src/tools/worktree.ts",
-    "src/tools/cwdTracker.ts"
+    "src/tools/cwdTracker.ts",
+    "src/protocol/transcript.ts",
+    "src/tools/threads.ts",
+    "src/tools/toolNames.ts"
   ],
   "files": [
     "src/AcpClient.ts",
@@ -71,6 +74,7 @@
     "src/projectOverview.ts",
     "src/protocol/codec.ts",
     "src/protocol/commands.ts",
+    "src/protocol/coordination.ts",
     "src/protocol/envelope.ts",
     "src/protocol/hostTools.ts",
     "src/protocol/index.ts",
@@ -82,6 +86,7 @@
     "src/protocol/sessionEvents.ts",
     "src/protocol/skills.ts",
     "src/protocol/spec.ts",
+    "src/protocol/transcript.ts",
     "src/rateLimitRecovery.ts",
     "src/remote/DaemonClient.ts",
     "src/remote/RemoteHarnessSession.ts",
@@ -107,6 +112,7 @@
     "src/toolRestrictions.ts",
     "src/toolRouting.ts",
     "src/tools/cwdTracker.ts",
+    "src/tools/threads.ts",
     "src/tools/toolNames.ts",
     "src/tools/worktree.ts",
     "src/trailingSlashes.ts",

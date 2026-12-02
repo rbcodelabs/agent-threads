@@ -8,7 +8,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { writeFileAtomic } from './fsutil';
 import { parseDaemonMcpServers, type DaemonMcpServers } from './mcpServers';
-import type { RepoSpec } from '../src/protocol';
+import { parseCoordinationConfig, type CoordinationConfig, type RepoSpec } from '../src/protocol';
 import { sanitizeConfiguredRepos } from './repos';
 import { REAL_HARNESSES, isRealHarness, type RealHarness } from './harnesses';
 
@@ -99,6 +99,11 @@ export interface DaemonConfig {
   allowSyncedStdio: boolean;
   /** With `allowSyncedStdio`: only these commands may be synced (bare names or absolute paths). Empty = any command. */
   syncedCommandAllowlist: string[];
+  /**
+   * The coordination plane (ADR "daemon-native coordination plane"). Absent = disabled: the daemon behaves exactly as before.
+   * The grant that bounds agents is set here by a human; no tool writes this file.
+   */
+  coordination?: CoordinationConfig;
   /** Allow `repos` URLs that are paths on this machine (off by default: only https/ssh remotes). */
   allowLocalRepoUrls: boolean;
   /**
@@ -188,6 +193,7 @@ export interface ConfigFile {
   autoUpdateQuietMinutes?: number;
   allowSyncedStdio?: boolean;
   syncedCommandAllowlist?: string[];
+  coordination?: unknown;
 }
 
 /** `1/true/yes/on` and `0/false/no/off` (any case); anything else, including empty, is "not set". */
@@ -343,6 +349,7 @@ export function resolveConfig(input: ConfigInputs = {}): DaemonConfig {
     autoUpdateQuietMinutes: positiveInt('autoUpdateQuietMinutes', flags.autoUpdateQuietMinutes ?? envInt(env.AGENT_THREADS_AUTO_UPDATE_QUIET_MINUTES) ?? file.autoUpdateQuietMinutes ?? DEFAULT_AUTO_UPDATE_QUIET_MINUTES, 0),
     allowSyncedStdio: flags.allowSyncedStdio ?? (env.AGENT_THREADS_ALLOW_SYNCED_STDIO === '1' || file.allowSyncedStdio === true),
     syncedCommandAllowlist: syncedCommandAllowlist(flags.syncedCommandAllowlist ?? envList(env.AGENT_THREADS_SYNCED_COMMAND_ALLOWLIST) ?? file.syncedCommandAllowlist ?? []),
+    ...(file.coordination !== undefined ? { coordination: parseCoordinationConfig(file.coordination) } : {}),
     ...(worktreeRoot ? { worktreeRoot } : {}),
     ...(claudeBinaryPath ? { claudeBinaryPath } : {}),
     ...(codexBinaryPath ? { codexBinaryPath } : {}),

@@ -15,6 +15,7 @@ import { CLIENT_COMMAND_TYPES, MAX_SIGNIN_CODE_CHARS, validateRepoSpecs, validat
 import { validateManifestServers, validateToolResultPayload } from './hostTools';
 import { validateSyncedMcpShape } from './mcpSync';
 import { validateSpecShape } from './spec';
+import { THREAD_META_FIELDS } from './sessionEvents';
 import {
   PROTOCOL_VERSION,
   isChannel,
@@ -140,6 +141,9 @@ const COMMAND_FIELDS: Record<ClientCommandType, FieldSpec> = {
   'auth.signin.start': {},
   'auth.signin.code': { flowId: 'S', code: 'S' },
   'auth.signin.cancel': { flowId: 's?' },
+  'thread.adopt': { threadId: 'S', homeEpoch: 'i', seed: 'o' },
+  'thread.meta': { threadId: 'S', field: 'S' },
+  'coordination.state': {},
 };
 
 const SERVER_FIELDS: Record<'event' | 'resync' | 'ack' | 'err' | 'welcome' | 'auth.signin.event', FieldSpec> = {
@@ -199,6 +203,14 @@ function validateDeep(type: string, obj: Record<string, unknown>): string | null
       return validateManifestServers(obj.servers);
     case 'tool.result':
       return validateToolResultPayload({ text: obj.text, content: obj.content });
+    case 'thread.meta':
+      return (THREAD_META_FIELDS as readonly string[]).includes(obj.field as string) ? null : `field must be one of ${THREAD_META_FIELDS.join(', ')}`;
+    case 'thread.adopt': {
+      const seed = obj.seed as Record<string, unknown>;
+      if (typeof seed.updatedAt !== 'number' || !Number.isFinite(seed.updatedAt) || seed.updatedAt < 0) return 'seed.updatedAt must be a non-negative number';
+      if (obj.homeEpoch === 0) return 'homeEpoch must be at least 1';
+      return null;
+    }
     default:
       return null;
   }

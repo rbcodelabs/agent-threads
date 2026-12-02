@@ -8,6 +8,7 @@
     "check:mobile-load": "node scripts/check-mobile-load.cjs dist/main.js",
     "check:mobile-geode": "node scripts/check-mobile-geode.mjs dist",
     "build:daemon": "node esbuild.daemon.mjs",
+    "e2e:coordination": "node esbuild.daemon.mjs && node scripts/e2e-coordination.mts",
     "dev": "node esbuild.config.mjs --watch",
     "build:harness": "node test/harness/esbuild.mjs",
     "gen:harness-icons": "node scripts/gen-harness-icons.mts",

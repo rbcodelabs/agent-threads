@@ -150,6 +150,10 @@ export class DiskJournal<E> implements Journal<E> {
   get lastSeq(): number { return this.inner.lastSeq; }
   get lowWater(): number { return this.inner.lowWater; }
   get ackedSeq(): number { return this.inner.ackedSeq; }
+  get pinned(): boolean { return this.inner.pinned; }
+
+  /** The daemon is this thread's home: stop evicting history (the registry re-applies this at every start). */
+  pinRetention(): void { this.inner.pinRetention(); }
   get size(): number { return this.inner.size; }
   get path(): string { return this.ndjsonPath; }
 

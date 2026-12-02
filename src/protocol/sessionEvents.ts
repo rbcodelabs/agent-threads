@@ -175,9 +175,52 @@ export type ControlEvent =
    * A host tool call failed because no host could serve it (detached past the grace period, or no answer in time).
    * Journaled so a client that was away learns it afterwards and can tell the user; the model has already been told.
    */
-  | { name: 'tool.unavailable'; args: { callId: string; server: string; tool: string; reason: 'detached' | 'timeout' } }
+  | { name: 'tool.unavailable'; args: { callId: string; server: string; tool: string; reason: 'detached' | 'timeout'; /** Coordination plane: a journaled `notice` row follows, so a client must not synthesize its own. */ noticed?: boolean } }
   /** The session's working directory changed (worktree tools ran on the daemon); the client mirrors it. */
-  | { name: 'session.cwd'; args: { cwd: string; originRepoPath?: string | null } };
+  | { name: 'session.cwd'; args: { cwd: string; originRepoPath?: string | null } }
+  /**
+   * COORDINATION PLANE (additive, journaled only when the daemon runs with `coordination.enabled`).
+   *
+   * The user's message as the daemon accepted it. `messageId` is the send's idempotency key (`userMessageUuid`), so a
+   * replayed journal cannot run a send twice and a projector can rebuild the user row with its real id.
+   */
+  | { name: 'user_message'; args: UserMessageArgs }
+  /** A transcript notice row (a tool was unavailable, ...), minted by the daemon instead of by whichever client happened to be attached. */
+  | { name: 'notice'; args: { messageId: string; status: 'completed' | 'failed' | 'stopped'; text: string } }
+  /**
+   * A thread-record write. `bumpsCursor` says whether it moves the review cursor (`updatedAt`): control-plane writes
+   * (goal, project, cwd, model, permission mode, user rename, harness switch) do, auto-title and auto-summary do not.
+   * The daemon decides it from the field; a client's claim is ignored.
+   */
+  | { name: 'thread.meta'; args: { field: ThreadMetaField; value: unknown; bumpsCursor: boolean } }
+  /** The thread's home moved to this daemon. `seed` is what the previous home knew; the projected `updatedAt` is max(seed, projected). */
+  | { name: 'thread.adopted'; args: { homeEpoch: number; seed: ThreadAdoptSeed } };
+
+export interface UserMessageArgs {
+  messageId: string;
+  text: string;
+  images?: Array<{ base64?: string; mediaType: string; name: string }>;
+}
+
+/** Fields a `thread.meta` event can carry. */
+export const THREAD_META_FIELDS = ['goal', 'project', 'cwd', 'model', 'permissionMode', 'title', 'harness', 'autoTitle', 'autoSummary'] as const;
+export type ThreadMetaField = (typeof THREAD_META_FIELDS)[number];
+
+/** Fields written by automation, not by a person or the control plane: they never move the review cursor. */
+export const NON_CURSOR_META_FIELDS: readonly ThreadMetaField[] = ['autoTitle', 'autoSummary'];
+
+export function metaBumpsCursor(field: ThreadMetaField): boolean {
+  return !NON_CURSOR_META_FIELDS.includes(field);
+}
+
+/** What the previous home hands over with `thread.adopt`. */
+export interface ThreadAdoptSeed {
+  updatedAt: number;
+  createdAt?: number;
+  title?: string;
+  goal?: string;
+  projectId?: string | null;
+}
 
 /** Everything that can ride in an `event` frame. */
 export type WireEvent = DerivedEvent | OverrideEvent | ControlEvent;

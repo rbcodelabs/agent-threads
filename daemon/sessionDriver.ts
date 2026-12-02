@@ -5,6 +5,7 @@
  * hosts a real `ThreadSession`. `ThreadHost` talks only to this interface, so
  * nothing above it knows which one is behind a thread.
  */
+import type { SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
 import type { RemoteHostToolSpec, RemoteSessionSpec, WireEvent, WireImage } from '../src/protocol';
 import type { HostToolOutcome } from './hostTools';
 
@@ -49,6 +50,11 @@ export interface DriverContext {
   onCwdChanged?(cwd: string, originRepoPath?: string | null): void;
   /** Raw SDK events for the daemon's own JSONL log. Never on the wire. */
   onRawEvent?(event: Record<string, unknown>): void;
+  /**
+   * Coordination plane: the daemon-local `claude_threads` tools (`threads_create`, ...) for this thread. Absent unless the
+   * daemon runs with `coordination.enabled`; empty unless the daemon derives this thread as an orchestrator.
+   */
+  coordinationTools?(): Array<SdkMcpToolDefinition<any>>;
 }
 
 export interface SessionDriver {

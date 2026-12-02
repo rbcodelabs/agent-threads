@@ -39,6 +39,10 @@ export const ENTRY_FILES = [
   'src/toolRouting.ts',
   'src/tools/worktree.ts',
   'src/tools/cwdTracker.ts',
+  // Coordination plane (Phase 1): the daemon projects journals (transcript) and binds the `threads_*` tools to its registry.
+  'src/protocol/transcript.ts',
+  'src/tools/threads.ts',
+  'src/tools/toolNames.ts',
 ];
 
 /**

@@ -20,17 +20,16 @@ import type { JournalEntry } from './journal';
 import type { WireEvent } from './sessionEvents';
 
 /**
- * The event the journal does NOT have today (ADR section "Missing user side"). The spike synthesizes
- * it from the `session.send` command: `messageId` is the `messageId` field of that command, which
- * `RemoteHarnessSession.send` already generates and `ThreadManager.sendMessage` passes through as
- * `userMessageUuid`, so user-message ids ARE recoverable.
+ * The user side of the journal. Phase 0 synthesized it from `session.send`; Phase 1 journals it for real
+ * (`ThreadHost.send` appends it on accept when `coordination.enabled`), keyed by the send's `userMessageUuid`.
  */
-export interface UserMessageEvent {
-  name: 'user_message';
-  args: { messageId: string; text: string; images?: ImageAttachment[] };
-}
+export type UserMessageEvent = Extract<WireEvent, { name: 'user_message' }>;
 
-export type TranscriptEvent = WireEvent | UserMessageEvent;
+/**
+ * Every event the projector reads. A daemon with the coordination plane stamps a `messageId` (a random UUID it mints
+ * at append time) on events that become transcript rows: `onMessage`, `onCompact` and `notice`.
+ */
+export type TranscriptEvent = WireEvent;
 export type TranscriptEntry = JournalEntry<TranscriptEvent>;
 
 /** The slice of `Thread` the projector owns. */
@@ -49,6 +48,10 @@ export interface ProjectedThread {
   pendingToolResultImages: Array<{ mediaType: string; data: string }>;
   /** User message ids not yet settled by done/interrupted/error (the interrupt rollback set). */
   pendingUserMessageIds: string[];
+  /** Latest value of every `thread.meta` field the journal carries (goal, title, autoTitle, ...). */
+  meta: Record<string, unknown>;
+  /** Fence of the latest `thread.adopted`; absent for a thread the daemon never adopted. */
+  homeEpoch?: number;
 }
 
 export interface ProjectorOptions {
@@ -74,6 +77,8 @@ export interface ProjectorState {
   /** Latest `session.state.turnInFlight` (what `ThreadManager.isRunning` reads for a remote thread). */
   turnInFlight: boolean;
   lastSeq: number;
+  /** `thread.adopted` seed: `updatedAt` never projects below it. */
+  seedUpdatedAt: number;
   opts: Required<Pick<ProjectorOptions, 'createdAt'>> & ProjectorOptions;
 }
 
@@ -88,12 +93,14 @@ export function initialProjection(opts: ProjectorOptions): ProjectorState {
       reviewed: false,
       pendingToolResultImages: [],
       pendingUserMessageIds: [],
+      meta: {},
     },
     agentTaskIds: new Set(),
     unavailableNoticeShown: false,
     openQuestionIds: new Set(),
     turnInFlight: false,
     lastSeq: 0,
+    seedUpdatedAt: 0,
     opts,
   };
 }
@@ -109,10 +116,18 @@ export function projectTranscript(entries: readonly TranscriptEntry[], opts: Pro
 export function applyEntry(state: ProjectorState, entry: TranscriptEntry): void {
   if (entry.seq <= state.lastSeq) return;
   state.lastSeq = entry.seq;
+  applyEvent(state, entry);
+  // Adoption seeds the review cursor: the projection is max(seed, projected), so an assignment (a user message)
+  // that predates what the previous home knew cannot move `updatedAt` backwards.
+  if (state.seedUpdatedAt > state.thread.updatedAt) state.thread.updatedAt = state.seedUpdatedAt;
+}
+
+function applyEvent(state: ProjectorState, entry: TranscriptEntry): void {
   const t = state.thread;
   const ts = entry.ts;
   const ev = entry.event;
-  const id = (kind: 'assistant' | 'compact' | 'notice') => state.opts.idFor?.(kind, entry.seq) ?? `m${entry.seq}`;
+  const stamped = (entry.event as { messageId?: unknown }).messageId;
+  const id = (kind: 'assistant' | 'compact' | 'notice') => (typeof stamped === 'string' && stamped ? stamped : state.opts.idFor?.(kind, entry.seq) ?? `m${entry.seq}`);
   /** `ThreadManager.touch`: monotonic max against the (pinned) clock. */
   const touch = () => { t.updatedAt = Math.max(t.updatedAt, ts); };
   /** `clearReconnectingStatus`. */
@@ -135,12 +150,32 @@ export function applyEntry(state: ProjectorState, entry: TranscriptEntry): void 
         role: 'user',
         content: u.text,
         timestamp: ts,
-        images: u.images && u.images.length > 0 ? u.images : undefined,
+        images: u.images && u.images.length > 0 ? (u.images as ImageAttachment[]) : undefined,
       };
       t.messages.push(msg);
       t.updatedAt = ts;
       t.pendingUserMessageIds.push(u.messageId);
       state.unavailableNoticeShown = false;
+      return;
+    }
+    // Coordination plane: the daemon mints notice rows (and their ids) instead of whichever client was attached.
+    case 'notice': {
+      const n = ev.args;
+      t.messages.push({ id: n.messageId, role: 'notice', content: n.text, noticeStatus: n.status, timestamp: ts });
+      t.updatedAt = ts;
+      return;
+    }
+    // A thread-record write. The daemon decided `bumpsCursor` (auto-title and auto-summary never move the review cursor).
+    case 'thread.meta': {
+      const m = ev.args;
+      t.meta[m.field] = m.value;
+      if (m.bumpsCursor) touch();
+      return;
+    }
+    case 'thread.adopted': {
+      const a2 = ev.args;
+      t.homeEpoch = Math.max(t.homeEpoch ?? 0, a2.homeEpoch);
+      state.seedUpdatedAt = Math.max(state.seedUpdatedAt, a2.seed.updatedAt);
       return;
     }
     case 'onToken':
@@ -320,7 +355,9 @@ export function applyEntry(state: ProjectorState, entry: TranscriptEntry): void 
       // RemoteHarnessSession.onToolUnavailable -> deps.onNotice -> ThreadManager.addNoticeMessage (Date.now(), assignment).
       if (state.unavailableNoticeShown) return;
       state.unavailableNoticeShown = true;
-      const a2 = ev.args as { server?: string; tool?: string; reason?: string };
+      const a2 = ev.args as { server?: string; tool?: string; reason?: string; noticed?: boolean };
+      // The daemon journaled a `notice` row for this one; that row is the notice.
+      if (a2.noticed === true) return;
       const what = a2.server && a2.tool ? `${a2.server}/${a2.tool}` : 'a host tool';
       const text = a2.reason === 'timeout'
         ? `Host tools unavailable: ${what} did not answer in time, so the remote agent carried on without it.`

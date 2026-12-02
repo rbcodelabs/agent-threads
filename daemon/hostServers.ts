@@ -27,7 +27,7 @@ export interface HostServers {
 export function buildLocalToolDefs(ctx: DriverContext): Array<SdkMcpToolDefinition<any>> {
   const local = ctx.localTools;
   const cwd = createCwdTracker(ctx.spec.cwd);
-  return local?.enabled === false ? [] : Object.values(createWorktreeTools({
+  const worktreeTools = local?.enabled === false ? [] : Object.values(createWorktreeTools({
     cwd,
     options: {
       getWorktreeRoot: () => local?.worktreeRoot,
@@ -38,6 +38,10 @@ export function buildLocalToolDefs(ctx: DriverContext): Array<SdkMcpToolDefiniti
       onSetCwd: (p, origin) => ctx.onCwdChanged?.(p, origin),
     },
   }));
+  // The coordination tools (orchestrator threads of a daemon with `coordination.enabled` only) run in the daemon too, so they
+  // work with no client attached. They are not worktree tools: a read-only workspace does not take them away.
+  const coordination = ctx.coordinationTools?.() ?? [];
+  return coordination.length > 0 ? [...worktreeTools, ...coordination] : worktreeTools;
 }
 
 export function buildHostServers(ctx: DriverContext): HostServers {

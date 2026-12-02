@@ -23,6 +23,7 @@ import type { IncomingMessage } from 'node:http';
 import type { RawData, WebSocket } from 'ws';
 import {
   AUTH_SIGNIN_CAPABILITY,
+  COORDINATION_CAPABILITY,
   CLOSE_SLOW_CONSUMER,
   CLOSE_UNAUTHORIZED,
   MCP_SYNC_CAPABILITY,
@@ -58,6 +59,7 @@ import type { ControlRegistry } from './controlRegistry';
 import type { FailureThrottle } from './failureThrottle';
 import { harnessCapabilities, isRealHarness, type RealHarness } from './harnesses';
 import { HostError, type ThreadHost, type ThreadJournal } from './threadHost';
+import type { CoordinationService } from './coordination/service';
 import { scopeSatisfies, type TokenScope, type TokenStore, type VerifiedToken } from './tokenStore';
 import { DAEMON_VERSION, MIN_CLIENT_VERSION } from './version';
 
@@ -88,7 +90,7 @@ export const BASE_CAPABILITIES = ['session.channel', 'journal.resume', 'cmd.idem
  * `harness.<kind>` for each harness a client may request, plus `harness.<kind>.<feature>` for what that harness
  * supports (see `HARNESS_FEATURES`). The scripted fake advertises only `harness.fake`.
  */
-export const capabilitiesFor = (harness: string, enabled: readonly RealHarness[] = [], syncedStdio = false, autoUpdate = false, authSignin = false): string[] => [
+export const capabilitiesFor = (harness: string, enabled: readonly RealHarness[] = [], syncedStdio = false, autoUpdate = false, authSignin = false, coordination = false): string[] => [
   ...BASE_CAPABILITIES,
   // Tells the app, before it syncs anything, that stdio definitions will not be refused by policy.
   ...(syncedStdio ? [MCP_SYNC_STDIO_CAPABILITY] : []),
@@ -97,6 +99,8 @@ export const capabilitiesFor = (harness: string, enabled: readonly RealHarness[]
   ...(autoUpdate ? ['update.auto'] : []),
   // Additive: this daemon can run `claude setup-token` for its client (`auth.signin.*`).
   ...(authSignin ? [AUTH_SIGNIN_CAPABILITY] : []),
+  // Additive: the coordination plane (`thread.adopt`, `thread.meta`, `coordination.state`, journaled user messages and notices).
+  ...(coordination ? [COORDINATION_CAPABILITY] : []),
 ];
 
 export interface Timings {
@@ -134,6 +138,8 @@ export interface ServerContext {
   syncedMcp: SyncedMcpStore;
   /** Claude sign-in on this machine (`auth.signin.*`); absent = not offered (and not advertised). */
   signin?: SigninManager;
+  /** The coordination plane; present only when the daemon runs with `coordination.enabled`. */
+  coordination?: CoordinationService;
   /** Names of the servers in the operator's config.json, which override a synced server of the same name. */
   configuredMcpNames(): ReadonlySet<string>;
   /** Answers `path.check` from the configured workspaces (set even when the session host is not policed). */
@@ -171,6 +177,9 @@ export const REQUIRED_SCOPE: Record<string, TokenScope> = {
   'session.interruptAgent': 'control',
   'session.setModel': 'control',
   'session.setPermissionMode': 'control',
+  'thread.adopt': 'control',
+  'thread.meta': 'control',
+  'coordination.state': 'read',
   'resolve.permission': 'control',
   'resolve.question': 'control',
   'resolve.plan': 'control',
@@ -580,6 +589,18 @@ export class Connection {
         host.closeSession(frame.threadId);
         return {};
       case 'session.list': return { threads: host.list() };
+      case 'thread.adopt':
+        this.requireControl(frame.threadId, auth);
+        return host.adopt(frame.threadId, frame.homeEpoch, frame.seed);
+      case 'thread.meta':
+        this.requireControl(frame.threadId, auth);
+        host.setMeta(frame.threadId, frame.field, frame.value);
+        return {};
+      case 'coordination.state': {
+        const coordination = this.ctx.coordination;
+        if (!coordination?.enabled) throw new CommandError('unknown_command', 'coordination is not enabled on this daemon');
+        return coordination.snapshot();
+      }
       case 'path.check': return { ...this.ctx.checkPath(frame.path) };
       case 'workspaces.list': return { workspaces: this.ctx.listWorkspaces() };
       case 'path.list': return { ...this.ctx.listPath(frame.path) };
@@ -705,7 +726,9 @@ export class Connection {
       if (replay.kind === 'resync') {
         // The journal's own compaction can also answer with a checkpoint; same rule for it.
         const cp = controller ? journal.withRawOpenRequests(replay.checkpoint) : replay.checkpoint;
-        sub.resyncText = encodeFrame({ v: PROTOCOL_VERSION, ch, seq: cp.seq, ts: cp.ts, type: 'resync', checkpoint: cp });
+        // A homed thread's resync also carries the thread projected from its whole journal (coordination plane).
+        const snapshot = this.ctx.host.projectedSnapshot(threadId);
+        sub.resyncText = encodeFrame({ v: PROTOCOL_VERSION, ch, seq: cp.seq, ts: cp.ts, type: 'resync', checkpoint: cp, ...(snapshot ? { snapshot } : {}) });
       } else {
         // A request opened at or below the cursor that is still unanswered was seen
         // by the client, but a client that lost its socket (or its UI) needs the
