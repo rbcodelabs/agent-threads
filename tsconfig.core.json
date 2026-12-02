@@ -18,6 +18,7 @@
   "include": [],
   "files": [
     "src/AcpClient.ts",
+    "src/AcpSession.ts",
     "src/AgentProfiles.ts",
     "src/AntigravitySession.ts",
     "src/ClaudeSession.ts",
@@ -35,6 +36,10 @@
     "src/ThreadManager.ts",
     "src/ThreadSession.ts",
     "src/Usage.ts",
+    "src/acpMcp.ts",
+    "src/acpPermissions.ts",
+    "src/acpTools.ts",
+    "src/acpUsage.ts",
     "src/agentRuns/AgentRunStore.ts",
     "src/antigravityBrain.ts",
     "src/antigravityMcpFallback.ts",
