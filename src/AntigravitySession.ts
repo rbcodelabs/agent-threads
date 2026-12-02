@@ -35,6 +35,7 @@
  * mobile.
  */
 import { formatCurrentTimeContext, shouldAddCurrentTimeContext } from './currentTimeContext';
+import type { AcpAgentProfile } from './AcpAgentProfile';
 import { ACP_EDIT_KINDS, acpDiffDetail, acpEditedPaths, firstSummaryLine, type AcpToolCall } from './acpTools';
 import { acpMcpServers } from './acpMcp';
 import { resolveAcpPermission } from './acpPermissions';
@@ -508,6 +509,40 @@ export function buildAntigravityElicitationReply(
   return { action: 'accept', content };
 }
 
+// ── Profile ────────────────────────────────────────────────────────────────
+
+/** Everything Antigravity-specific that the generic `AcpSession` plumbing needs. */
+export const ANTIGRAVITY_PROFILE: AcpAgentProfile = {
+  harness: HARNESS,
+  label: 'Antigravity',
+  rawEventPrefix: 'antigravity',
+  installHint: ANTIGRAVITY_INSTALL_HINT,
+  protocolVersion: ACP_PROTOCOL_VERSION,
+  // agy owns its tools and file access; advertise form elicitation so `ask_question` uses `elicitation/create`
+  // instead of falling back to plain-text `[1]`/`[2]` bullets in chat.
+  clientCapabilities: {
+    fs: { readTextFile: false, writeTextFile: false },
+    terminal: false,
+    elicitation: { form: {} },
+  },
+  compatibilityHint: ` The plugin is verified against the Antigravity ACP server ${ANTIGRAVITY_VERIFIED_VERSION}; check \`agy --version\` and update the plugin or agy if they differ.`,
+  buildLaunchArgs: antigravityCliArgs,
+  sessionModeFor: antigravityModeForPermission,
+  mapPermission: resolveAntigravityPermission,
+  toolName: (tool) => antigravityToolName(tool.name, tool.kind, tool.rawInput ?? tool.args),
+  toolSummary: antigravityToolSummary,
+  editedPaths: antigravityEditedPaths,
+  permissionDetail: antigravityPermissionDetail,
+  isEditTool: (tool) => ACP_EDIT_KINDS.has(tool.kind ?? '') || tool.name === 'write_file' || tool.name === 'edit_file',
+  parseModels: antigravityModels,
+  systemPromptNotes: ({ hasHostBridge }) => (hasHostBridge ? `${ANTIGRAVITY_MCP_FALLBACK_NOTE}\n\n${ANTIGRAVITY_EXECUTION_NOTE}` : undefined),
+  hostBridgeServerName: OPENCODE_HOST_TOOLS_SERVER,
+  hostBridgeToolPrefix: `mcp_${OPENCODE_HOST_TOOLS_SERVER}_`,
+  hostBridgeDispatcherTool: CALL_MCP_TOOL_NAME,
+  readHarnessOptions: (options) => ({ mcpServers: options.antigravity?.mcpServers, dynamicTools: options.antigravity?.dynamicTools }),
+  elicitation: { parse: parseAntigravityElicitation, buildReply: buildAntigravityElicitationReply },
+};
+
 // ── Session ────────────────────────────────────────────────────────────────
 
 export type AntigravityClientFactory = (options: AcpClientOptions) => AcpClient;
@@ -552,6 +587,7 @@ export class AntigravitySession {
   private cumulativeTokens: UsageTokenTotals = {};
   private turns = 0;
   private hostToolNames = new Set<string>();
+  private readonly profile: AcpAgentProfile = ANTIGRAVITY_PROFILE;
 
   // Brain transcript tracking for subagent progress and post-ACP parent reactive wakeups
   private brainReader: BrainTranscriptReader | null = null;
@@ -628,12 +664,13 @@ export class AntigravitySession {
     const brainDir = this.brainOptions?.brainDir ?? resolveDefaultAntigravityBrainDir(this.resolvedEnv);
     this.brainReader = new BrainTranscriptReader(brainDir, this.brainOptions?.pollIntervalMs ?? DEFAULT_BRAIN_POLL_MS);
 
-    const externalServers = options.antigravity?.mcpServers ?? {};
-    const mcpServers = antigravityMcpServers(externalServers);
-    const hostTools = options.antigravity?.dynamicTools ?? [];
+    const harnessOptions = this.profile.readHarnessOptions(options);
+    const externalServers = harnessOptions.mcpServers ?? {};
+    const mcpServers = acpMcpServers(externalServers);
+    const hostTools = harnessOptions.dynamicTools ?? [];
     this.hostToolNames = new Set(hostTools.map((tool) => tool.name));
     if (hostTools.length > 0 || Object.keys(externalServers).length > 0) {
-      this.hostToolNames.add(CALL_MCP_TOOL_NAME);
+      if (this.profile.hostBridgeDispatcherTool) this.hostToolNames.add(this.profile.hostBridgeDispatcherTool);
       const trackedHostTools = hostTools.map((tool) => ({
         ...tool,
         invoke: async (args: Record<string, unknown>) => {
@@ -671,7 +708,7 @@ export class AntigravitySession {
       this.bridge = bridge;
       mcpServers.push({
         type: 'http',
-        name: OPENCODE_HOST_TOOLS_SERVER,
+        name: this.profile.hostBridgeServerName ?? OPENCODE_HOST_TOOLS_SERVER,
         url: bridge.url,
         headers: Object.entries(bridge.headers).map(([name, value]) => ({ name, value })),
       });
@@ -695,36 +732,31 @@ export class AntigravitySession {
     if (!options) return;
     const mode = options.permissionMode ?? 'default';
     const skipPermissions = antigravityShouldSkipPermissions(mode, options.disallowedTools);
+    const profile = this.profile;
     const client = new AcpClient({
       binaryPath: this.binaryPath,
-      args: antigravityCliArgs(mode, options.disallowedTools),
+      args: profile.buildLaunchArgs(mode, options.disallowedTools),
       cwd: options.cwd,
       env: this.resolvedEnv,
       launcher: this.launcher,
       startTimeoutMs: this.startTimeoutMs,
-      installHint: ANTIGRAVITY_INSTALL_HINT,
-      label: 'Antigravity',
+      installHint: profile.installHint,
+      label: profile.label,
     });
     this.client = client;
     this.spawnedWithSkipPermissions = skipPermissions;
     client.onNotification('session/update', (params) => this.handleSessionUpdate(params));
     client.onRequest('session/request_permission', (params) => this.handlePermissionRequest(params));
     client.onRequest('elicitation/create', (params) => this.handleElicitationCreate(params));
-    client.onProtocolError((line, error) => console.warn('[ClaudeThreads] Unparseable Antigravity line:', line.slice(0, 200), error.message));
+    client.onProtocolError((line, error) => console.warn(`[ClaudeThreads] Unparseable ${profile.label} line:`, line.slice(0, 200), error.message));
     client.onClose((error) => this.handleClientClosed(client, error));
     client.spawn();
 
     const init = await client.request('initialize', {
-      protocolVersion: ACP_PROTOCOL_VERSION,
-      // agy owns its tools and file access; advertise form elicitation so `ask_question` uses `elicitation/create`
-      // instead of falling back to plain-text `[1]`/`[2]` bullets in chat.
-      clientCapabilities: {
-        fs: { readTextFile: false, writeTextFile: false },
-        terminal: false,
-        elicitation: { form: {} },
-      },
+      protocolVersion: profile.protocolVersion ?? 1,
+      clientCapabilities: profile.clientCapabilities,
     }, client.startTimeoutMs);
-    options.callbacks.onRawEvent?.({ type: 'antigravity/initialize', agentInfo: init?.agentInfo, protocolVersion: init?.protocolVersion });
+    options.callbacks.onRawEvent?.({ type: `${profile.rawEventPrefix}/initialize`, agentInfo: init?.agentInfo, protocolVersion: init?.protocolVersion });
     this.outOfTurnAcpSupported = antigravitySupportsOutOfTurnAcp(init?.agentInfo?.version);
     const canLoad = Boolean(init?.agentCapabilities?.loadSession ?? init?.agentCapabilities?.load_session);
     const expectHistory = phase === 'initial' ? Boolean(resumeSessionId) : (this.turns > 0 || Boolean(options.resume && !this.resumeFallbackPending));
@@ -742,7 +774,7 @@ export class AntigravitySession {
       setup = await client.request('session/new', { cwd: options.cwd, mcpServers: this.mcpServers }, client.startTimeoutMs);
     }
     const sessionId = typeof setup?.sessionId === 'string' ? setup.sessionId : undefined;
-    if (!sessionId) throw new Error(`Antigravity did not return a session id.${this.compatibilityHint()}`);
+    if (!sessionId) throw new Error(`${profile.label} did not return a session id.${profile.compatibilityHint ?? ''}`);
     this.sessionId = sessionId;
     if (this.brainReader && this.brainReader.getLastStepIndex(sessionId) < 0) {
       const existingMax = this.brainReader.peekMaxStepIndex(sessionId);
@@ -751,7 +783,7 @@ export class AntigravitySession {
     this.currentMode = setup?.modes?.currentModeId;
     if (phase === 'initial') {
       if (!this.activeModel) this.activeModel = String(setup?.models?.currentModelId ?? '');
-      const models = antigravityModels(setup);
+      const models = profile.parseModels(setup);
       if (models.length > 0) options.callbacks.onCapabilitiesDiscovered?.(models as any, []);
     }
     await this.applyInitialSettings(setup);
@@ -795,7 +827,7 @@ export class AntigravitySession {
   private async applyInitialSettings(setup: any): Promise<void> {
     const options = this.options;
     if (!options || !this.sessionId) return;
-    const wantedMode = antigravityModeForPermission(options.permissionMode ?? 'default', options.disallowedTools);
+    const wantedMode = this.profile.sessionModeFor(options.permissionMode ?? 'default', options.disallowedTools);
     if (wantedMode !== this.currentMode) await this.setAgentMode(wantedMode);
     const available: string[] = (setup?.models?.availableModels ?? []).map((model: any) => String(model?.modelId));
     if (options.model && options.model !== setup?.models?.currentModelId) {
@@ -832,7 +864,7 @@ export class AntigravitySession {
   async setPermissionMode(mode: HarnessPermissionMode): Promise<void> {
     if (this.options) this.options.permissionMode = mode;
     if (this.closed || !this.options) return;
-    const wantedMode = antigravityModeForPermission(mode, this.options.disallowedTools);
+    const wantedMode = this.profile.sessionModeFor(mode, this.options.disallowedTools);
     const wantedSkip = antigravityShouldSkipPermissions(mode, this.options.disallowedTools);
     if (wantedSkip !== this.spawnedWithSkipPermissions) {
       if (this._turnInFlight) {
@@ -859,7 +891,7 @@ export class AntigravitySession {
         const currentMode = this.options.permissionMode ?? 'default';
         const wantedSkip = antigravityShouldSkipPermissions(currentMode, this.options.disallowedTools);
         if (wantedSkip === this.spawnedWithSkipPermissions) {
-          const wantedMode = antigravityModeForPermission(currentMode, this.options.disallowedTools);
+          const wantedMode = this.profile.sessionModeFor(currentMode, this.options.disallowedTools);
           if (wantedMode !== this.currentMode) await this.setAgentMode(wantedMode);
           break;
         }
@@ -1209,13 +1241,9 @@ export class AntigravitySession {
 
   private effectiveSystemPrompt(): string | undefined {
     const base = this.options?.appendSystemPrompt ? this.options.appendSystemPrompt : undefined;
-    const agyNotes = this.bridge ? `${ANTIGRAVITY_MCP_FALLBACK_NOTE}\n\n${ANTIGRAVITY_EXECUTION_NOTE}` : undefined;
+    const agyNotes = this.profile.systemPromptNotes?.({ hasHostBridge: Boolean(this.bridge) });
     if (base && agyNotes) return `${base}\n\n${agyNotes}`;
     return base ?? agyNotes;
-  }
-
-  private compatibilityHint(): string {
-    return ` The plugin is verified against the Antigravity ACP server ${ANTIGRAVITY_VERIFIED_VERSION}; check \`agy --version\` and update the plugin or agy if they differ.`;
   }
 
   private handleClientClosed(client: AcpClient, error?: Error): void {
@@ -1252,7 +1280,7 @@ export class AntigravitySession {
       if (kind === 'available_commands_update') this.handleCommands(update, callbacks);
       return;
     }
-    if (!UNLOGGED_UPDATES.has(kind)) callbacks.onRawEvent?.({ type: `antigravity/${kind}`, ...(update as Record<string, unknown>) });
+    if (!UNLOGGED_UPDATES.has(kind)) callbacks.onRawEvent?.({ type: `${this.profile.rawEventPrefix}/${kind}`, ...(update as Record<string, unknown>) });
 
     switch (kind) {
       case 'agent_message_chunk': {
@@ -1345,7 +1373,7 @@ export class AntigravitySession {
         break;
       }
       case 'usage_update':
-        this.latestContextUsage = antigravityContextUsage(Number(update.used), Number(update.size), this.activeModel);
+        this.latestContextUsage = (this.profile.usage?.contextUsage ?? acpContextUsage)(Number(update.used), Number(update.size), this.activeModel);
         break;
       case 'available_commands_update':
         this.handleCommands(update, callbacks);
@@ -1393,8 +1421,8 @@ export class AntigravitySession {
       this.toolStartedAt.set(callId, Date.now());
       const record: ToolCallRecord = {
         toolUseId: callId,
-        name: antigravityToolName(merged.name, merged.kind, merged.rawInput ?? merged.args),
-        summary: antigravityToolSummary(merged),
+        name: this.profile.toolName(merged),
+        summary: this.profile.toolSummary(merged),
         status: 'pending',
         timestamp: Date.now(),
       };
@@ -1407,8 +1435,8 @@ export class AntigravitySession {
     const status = tool.status;
     if ((status === 'completed' || status === 'failed') && !this.settledTools.has(callId)) {
       this.settledTools.add(callId);
-      if (status === 'completed' && (ACP_EDIT_KINDS.has(merged.kind ?? '') || merged.name === 'write_file' || merged.name === 'edit_file')) {
-        const paths = antigravityEditedPaths(merged);
+      if (status === 'completed' && (this.profile.isEditTool?.(merged) ?? ACP_EDIT_KINDS.has(merged.kind ?? ''))) {
+        const paths = this.profile.editedPaths(merged);
         if (paths.length > 0) callbacks.onFilesEdited?.(paths);
       }
       const started = this.toolStartedAt.get(callId);
@@ -1730,8 +1758,8 @@ export class AntigravitySession {
               const tool: AcpToolCall = { toolCallId: callId, name: tc.name, args: tc.args };
               const record: ToolCallRecord = {
                 toolUseId: callId,
-                name: antigravityToolName(tool.name, tool.kind, tool.rawInput ?? tool.args),
-                summary: antigravityToolSummary(tool),
+                name: this.profile.toolName(tool),
+                summary: this.profile.toolSummary(tool),
                 status: 'pending',
                 timestamp: Date.now(),
               };
@@ -2128,7 +2156,7 @@ export class AntigravitySession {
   }
 
   private applyTurnUsage(usage: any, callbacks: SessionCallbacks): void {
-    const turn = antigravityTurnTokens(usage);
+    const turn = (this.profile.usage?.turnTokens ?? acpTurnTokens)(usage);
     if (!turn) return;
     const sum = (a?: number, b?: number) => (a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0));
     const totals = this.cumulativeTokens;
@@ -2138,7 +2166,7 @@ export class AntigravitySession {
       reasoning: sum(totals.reasoning, turn.reasoning),
     };
     this.latestUsage = mergeUsageSnapshot(this.latestUsage, {
-      provider: HARNESS, updatedAt: Date.now(), quotaWindows: [], tokens: this.cumulativeTokens, lastTurnTokens: turn, turns: this.turns + 1,
+      provider: this.profile.harness, updatedAt: Date.now(), quotaWindows: [], tokens: this.cumulativeTokens, lastTurnTokens: turn, turns: this.turns + 1,
     });
     callbacks.onUsage?.(this.latestUsage);
   }
@@ -2161,7 +2189,7 @@ export class AntigravitySession {
       this.wakeupErrorDeadlineMs = 0;
     }
     // Mirror the permission card into the raw log so a recorded thread shows what was asked.
-    callbacks.onRawEvent?.({ type: 'antigravity/permission_request', toolCall: tool });
+    callbacks.onRawEvent?.({ type: `${this.profile.rawEventPrefix}/permission_request`, toolCall: tool });
 
     const kind = tool.kind;
     const disallowed = this.options?.disallowedTools;
@@ -2172,7 +2200,7 @@ export class AntigravitySession {
       ? 'deny'
       : hostTool
         ? 'allow' // bridged host tools are approved by the MCP bridge itself
-        : resolveAntigravityPermission(this.options?.permissionMode ?? 'default', kind);
+        : this.profile.mapPermission(this.options?.permissionMode ?? 'default', kind);
     if (decision === 'allow') return select('allow_once', 'allow');
     if (decision === 'deny') return select('reject_once', 'deny');
 
@@ -2190,7 +2218,7 @@ export class AntigravitySession {
       this.pendingPermissions.set(key, (outcome) => settle(outcome.outcome === 'cancelled' ? cancelled : outcome));
       this.refreshWakeupToolStallDeadline();
       this.refreshOutOfTurnIdleDeadlines();
-      callbacks.onPermissionRequest(`Antigravity: ${antigravityToolName(tool.name, kind, tool.rawInput ?? tool.args)}`, antigravityPermissionDetail(tool))
+      callbacks.onPermissionRequest(`${this.profile.label}: ${this.profile.toolName(tool)}`, this.profile.permissionDetail(tool))
         .then((allow) => settle(allow ? select('allow_once', 'allow') : select('reject_once', 'deny')))
         .catch(() => settle(select('reject_once', 'deny')));
     });
@@ -2208,7 +2236,7 @@ export class AntigravitySession {
       this.wakeupErrorDeadlineMs = 0;
     }
     callbacks.onRawEvent?.({
-      type: 'antigravity/elicitation_create',
+      type: `${this.profile.rawEventPrefix}/elicitation_create`,
       toolCallId: params?.toolCallId,
       mode: params?.mode,
       message: params?.message,
@@ -2218,7 +2246,9 @@ export class AntigravitySession {
     // without triggering the JSON-RPC error fallback that dumps questions into chat.
     if ((this.options?.permissionMode ?? 'default') === 'dontAsk') return { action: 'cancel' };
 
-    const fields = parseAntigravityElicitation(params);
+    const elicitation = this.profile.elicitation;
+    if (!elicitation) return { action: 'decline' };
+    const fields = elicitation.parse(params);
     if (!fields) return { action: 'decline' };
     if (!callbacks.onAskUserQuestion) return { action: 'cancel' };
 
@@ -2237,7 +2267,7 @@ export class AntigravitySession {
       this.refreshWakeupToolStallDeadline();
       this.refreshOutOfTurnIdleDeadlines();
       callbacks.onAskUserQuestion(fields.map((field) => field.askQuestion))
-        .then((answers) => settle(buildAntigravityElicitationReply(fields, answers)))
+        .then((answers) => settle(elicitation.buildReply(fields, answers)))
         .catch(() => settle({ action: 'cancel' }));
     });
   }
@@ -2252,7 +2282,7 @@ export class AntigravitySession {
   private isBridgedHostTool(tool: AcpToolCall): boolean {
     if (!this.bridge) return false;
     const name = tool.name ?? '';
-    const prefix = `mcp_${OPENCODE_HOST_TOOLS_SERVER}_`;
+    const prefix = this.profile.hostBridgeToolPrefix ?? `mcp_${this.profile.hostBridgeServerName ?? OPENCODE_HOST_TOOLS_SERVER}_`;
     return name.startsWith(prefix) && this.hostToolNames.has(name.slice(prefix.length));
   }
 }
