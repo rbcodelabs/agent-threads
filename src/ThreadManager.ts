@@ -100,7 +100,7 @@ export type ThreadEvent =
   | { type: 'task_notification'; taskId: string; status: 'completed' | 'failed' | 'stopped'; summary: string }
   | { type: 'background_tasks_pending'; tasks: PendingBackgroundTask[] }
   | { type: 'notification'; text: string; priority: 'low' | 'medium' | 'high' | 'immediate' }
-  | { type: 'api_retry'; attempt: number; maxRetries: number; error: string }
+  | { type: 'api_retry'; attempt: number; maxRetries: number; error: string; errorStatus?: number | null; retryDelayMs?: number }
   | { type: 'permission_denied'; toolName: string; toolUseId: string; message: string; agentId?: string; decisionReasonType?: string }
   | { type: 'rate_limit'; limitStatus: 'allowed' | 'allowed_warning' | 'rejected'; resetsAt?: number }
   | { type: 'usage'; usage: import('./Usage').UsageSnapshot }
@@ -3345,7 +3345,7 @@ export class ThreadManager {
         this.scheduleGoalContextProcessing(threadId);
       },
       onNotification: (text, priority) => { if (isCurrentGeneration()) this.emit(threadId, { type: 'notification', text, priority }); },
-      onApiRetry: (attempt, maxRetries, error) => { if (isCurrentGeneration()) this.emit(threadId, { type: 'api_retry', attempt, maxRetries, error }); },
+      onApiRetry: (attempt, maxRetries, error, meta) => { if (isCurrentGeneration()) this.emit(threadId, { type: 'api_retry', attempt, maxRetries, error, errorStatus: meta?.errorStatus, retryDelayMs: meta?.retryDelayMs }); },
       onPermissionDenied: (toolName, toolUseId, message, agentId, decisionReasonType) => { if (isCurrentGeneration()) this.emit(threadId, { type: 'permission_denied', toolName, toolUseId, message, agentId, decisionReasonType }); },
       onRateLimit: (limitStatus, resetsAt) => { if (isCurrentGeneration()) this.emit(threadId, { type: 'rate_limit', limitStatus, resetsAt }); },
       onUsage: (usage) => {

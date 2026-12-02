@@ -1,3 +1,4 @@
+import { formatApiRetryStatus } from './apiRetryFormat';
 import { gateHarness } from './remote/harnessSupport';
 import { AGENT_HARNESSES, agentHarnessLabel, type AgentHarness } from './types';
 import { resolveHarnessDefaultModel, resolveHarnessPermissionModeOverride } from './harnessSettings';
@@ -6022,7 +6023,8 @@ export class ThreadsView extends ItemView {
       }
 
       case 'api_retry': {
-        this.showStatusCard('active', `Retrying (${event.attempt}/${event.maxRetries})…`);
+        const display = formatApiRetryStatus(event);
+        this.showStatusCard('active', display.text, display.variant ? { variant: display.variant } : undefined);
         break;
       }
 
