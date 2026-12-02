@@ -35,7 +35,11 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
     }
   };
   const assertProjectAccess = (projectId: string | undefined, elevatedProjectId: string | undefined, targetThreadId?: string, defaultMsg = OUT_OF_SCOPE_MESSAGE) => {
-    if (options.authorizeProjectDestination && !options.authorizeProjectDestination(projectId, elevatedProjectId, targetThreadId)) {
+    if (!options.authorizeProjectDestination) return;
+    const allowed = targetThreadId !== undefined
+      ? options.authorizeProjectDestination(projectId, elevatedProjectId, targetThreadId)
+      : options.authorizeProjectDestination(projectId, elevatedProjectId);
+    if (!allowed) {
       const reason = options.explainProjectDenial?.(projectId, elevatedProjectId);
       if (reason && reason !== OUT_OF_SCOPE_MESSAGE) {
         throw new Error(defaultMsg === OUT_OF_SCOPE_MESSAGE ? reason : reason.replace(OUT_OF_SCOPE_MESSAGE, defaultMsg));
