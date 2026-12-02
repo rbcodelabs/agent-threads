@@ -50,6 +50,7 @@
     "src/harnessSettings.ts",
     "src/host/AttachmentStore.ts",
     "src/imageExternalization.ts",
+    "src/jsonLineReader.ts",
     "src/legacySandboxVm.ts",
     "src/localSkills.ts",
     "src/logger.ts",
