@@ -109,6 +109,9 @@ function resolveRelative(root: string, fromFile: string, spec: string): string |
 /** True if `node` sits inside a type-only construct. */
 function inTypePosition(node: ts.Node): boolean {
   for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+    // `class X extends Imported` is a runtime use, though `ExpressionWithTypeArguments` is also a TypeNode.
+    if (ts.isExpressionWithTypeArguments(n) && ts.isHeritageClause(n.parent) && n.parent.token === ts.SyntaxKind.ExtendsKeyword
+      && ts.isClassLike(n.parent.parent)) return false;
     if (ts.isTypeNode(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) return true;
     if (ts.isHeritageClause(n) && n.token === ts.SyntaxKind.ImplementsKeyword) return true;
     if (ts.isImportDeclaration(n) || ts.isImportEqualsDeclaration(n)) return true;

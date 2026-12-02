@@ -16,6 +16,7 @@
   ],
   "files": [
     "src/AcpClient.ts",
+    "src/AcpSession.ts",
     "src/AgentProfiles.ts",
     "src/AntigravitySession.ts",
     "src/ClaudeSession.ts",
