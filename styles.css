@@ -11942,7 +11942,7 @@ button.ct-agent-crumb:focus-visible {
 
 /* Placement: project header (after the name), board column header, toolbars. */
 .ct-agents-project-headrow { display: flex; align-items: center; gap: 6px; container-type: inline-size; border-bottom: 1px solid var(--background-modifier-border); padding-right: 8px; }
-.ct-agents-project-headrow > .ct-agents-project-header { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.ct-agents-project-headrow > .ct-agents-project-header { flex: 1 1 auto; min-width: 0; border-bottom: 0; min-height: 27px; padding-right: 0; }
 .ct-agents-project-headrow > .ct-agents-project-count { margin-left: 0; }
 .ct-agents-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .ct-kanban-project-col .ct-kanban-col-header { container-type: inline-size; gap: 6px; }

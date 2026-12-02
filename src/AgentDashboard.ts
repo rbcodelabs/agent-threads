@@ -466,17 +466,18 @@ export class AgentDashboard extends ItemView {
       projects.sort((a, b) => a.key === 'unassigned' ? 1 : b.key === 'unassigned' ? -1 : a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
       for (const project of projects) {
         const projectEl = this.listEl.createEl('section', { cls: 'ct-agents-project', attr: { 'aria-label': project.label } });
-        // The chip is a SIBLING of the toggle: a button inside a role=button header is an a11y violation (nested-interactive).
-        const headRow = projectEl.createDiv('ct-agents-project-headrow');
-        const header = headRow.createDiv('ct-agents-project-header');
+        const projectOrchestrator = project.key.startsWith('project:') ? orchestrators.byProject.get(project.key.slice('project:'.length)) : undefined;
+        // A header without an orchestrator keeps its original single-element structure (pixel-identical to before the chip existed).
+        // With one, the chip is a SIBLING of the toggle: a button inside a role=button header is an a11y violation (nested-interactive).
+        const headRow = projectOrchestrator ? projectEl.createDiv('ct-agents-project-headrow') : null;
+        const header = (headRow ?? projectEl).createDiv('ct-agents-project-header');
         const icon = header.createSpan('ct-agents-project-icon');
         setIcon(icon, project.key === 'unassigned' ? 'folder-minus' : 'folder');
         header.createSpan({ cls: 'ct-agents-project-name', text: project.label });
-        const projectOrchestrator = project.key.startsWith('project:') ? orchestrators.byProject.get(project.key.slice('project:'.length)) : undefined;
-        if (projectOrchestrator) {
+        if (headRow && projectOrchestrator) {
           renderOrchestratorChip(headRow, { key: project.key, scope: project.label, thread: projectOrchestrator }, this.chipDeps());
         }
-        headRow.createSpan({ cls: 'ct-agents-project-count', text: String(project.threads.length) });
+        (headRow ?? header).createSpan({ cls: 'ct-agents-project-count', text: String(project.threads.length) });
         const projectCollapsed = this.bindGroupToggle(header, `project:${project.key}`);
         if (projectCollapsed) continue;
         if (mode === 'project-status') this.renderProjectStatuses(projectEl, project.key, project.threads);
