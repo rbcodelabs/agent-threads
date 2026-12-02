@@ -35,13 +35,16 @@
  * mobile.
  */
 import { formatCurrentTimeContext, shouldAddCurrentTimeContext } from './currentTimeContext';
+import { ACP_EDIT_KINDS, acpDiffDetail, acpEditedPaths, firstSummaryLine, type AcpToolCall } from './acpTools';
+import { acpMcpServers } from './acpMcp';
+import { resolveAcpPermission } from './acpPermissions';
+import { acpContextUsage, acpTurnTokens } from './acpUsage';
 import type { AgentHarness, AskQuestion, ImageAttachment, ToolCallRecord } from './types';
 import { parseExtraEnv } from './types';
 import { isEditDenied, isShellDenied } from './toolRestrictions';
 import type { SessionCallbacks } from './ClaudeSession';
 import type {
   HarnessContextUsage,
-  HarnessMcpServerConfig,
   HarnessPermissionMode,
   HarnessSessionOptions,
 } from './HarnessSession';
@@ -94,32 +97,8 @@ export const ANTIGRAVITY_INSTALL_HINT = 'Install the Antigravity CLI (agy) and s
 
 // ── Pure mapping helpers (unit tested) ─────────────────────────────────────
 
-/** ACP tool kinds that never need approval. */
-const READ_ONLY_KINDS = new Set(['read', 'search', 'fetch', 'think', 'switch_mode']);
-/** ACP tool kinds that change files. */
-const EDIT_KINDS = new Set(['edit', 'delete', 'move']);
-
 /** Map the plugin permission mode onto one Antigravity permission request (by ACP tool kind). */
-export function resolveAntigravityPermission(mode: HarnessPermissionMode, kind: string | undefined): 'allow' | 'deny' | 'prompt' {
-  if (kind !== undefined && READ_ONLY_KINDS.has(kind)) return 'allow';
-  const edits = kind !== undefined && EDIT_KINDS.has(kind);
-  switch (mode) {
-    case 'bypassPermissions':
-    case 'auto':
-      return 'allow';
-    case 'dontAsk':
-      // Never stall an unattended run: anything that would prompt is denied.
-      return 'deny';
-    case 'plan':
-      // Plan mode is read-only: an edit is refused outright, anything else still asks.
-      return edits ? 'deny' : 'prompt';
-    case 'acceptEdits':
-      return edits ? 'allow' : 'prompt';
-    case 'default':
-    default:
-      return 'prompt';
-  }
-}
+export const resolveAntigravityPermission = resolveAcpPermission;
 
 /**
  * The Antigravity mode to put the session in. Only `plan` and the user's explicit `acceptEdits`/`auto` choices change
@@ -219,26 +198,7 @@ export function antigravityToolName(
   return name || 'tool';
 }
 
-export interface AcpToolCall {
-  toolCallId?: string;
-  name?: string;
-  kind?: string;
-  title?: string;
-  status?: string;
-  rawInput?: Record<string, unknown>;
-  args?: Record<string, unknown>;
-  locations?: Array<{ path?: string }>;
-  content?: Array<Record<string, any>>;
-}
-
-function firstSummaryLine(value: unknown, maxChars = 200): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const line = value
-    .split('\n')
-    .map((part) => part.trim())
-    .find(Boolean);
-  return line ? line.slice(0, maxChars) : undefined;
-}
+export type { AcpToolCall };
 
 /** One-line card summary: the command for a shell call, the file for an edit, else the agent's own title. */
 export function antigravityToolSummary(tool: AcpToolCall): string {
@@ -295,7 +255,7 @@ export function antigravityToolSummary(tool: AcpToolCall): string {
   }
   const file = tool.locations?.find((location) => typeof location.path === 'string' && location.path)?.path
     ?? firstSummaryLine(input.Path ?? input.TargetFile ?? input.DirectoryPath);
-  if ((EDIT_KINDS.has(tool.kind ?? '') || tool.name === 'write_file' || tool.name === 'edit_file' || tool.name === 'read_file') && file) return file;
+  if ((ACP_EDIT_KINDS.has(tool.kind ?? '') || tool.name === 'write_file' || tool.name === 'edit_file' || tool.name === 'read_file') && file) return file;
   if (tool.name === 'grep_search') return firstSummaryLine(input.Query) ?? file ?? 'grep_search';
   if (tool.name === 'find_by_name') return firstSummaryLine(input.Pattern ?? input.SearchDirectory) ?? file ?? 'find_by_name';
   if (tool.name === 'list_dir' && file) return file;
@@ -305,31 +265,15 @@ export function antigravityToolSummary(tool: AcpToolCall): string {
 
 /** Every file path a tool call touches, from its diffs first, locations second, and `Path` argument third. */
 export function antigravityEditedPaths(tool: AcpToolCall): string[] {
-  const paths = new Set<string>();
-  for (const item of tool.content ?? []) if (item?.type === 'diff' && typeof item.path === 'string' && item.path) paths.add(item.path);
-  if (paths.size === 0) for (const location of tool.locations ?? []) if (typeof location.path === 'string' && location.path) paths.add(location.path);
-  if (paths.size === 0 && (tool.name === 'write_file' || tool.name === 'edit_file')) {
-    const rawPath = (tool.rawInput ?? tool.args)?.Path;
-    if (typeof rawPath === 'string' && rawPath.trim()) paths.add(rawPath.trim());
-  }
-  return [...paths];
+  return acpEditedPaths(tool, (call) => {
+    if (call.name !== 'write_file' && call.name !== 'edit_file') return undefined;
+    const rawPath = (call.rawInput ?? call.args)?.Path;
+    return typeof rawPath === 'string' ? rawPath : undefined;
+  });
 }
-
-const MAX_DIFF_DETAIL_CHARS = 4000;
 
 /** Plain-text rendering of ACP diff content for the approval card. A missing `oldText` means a new file. */
-export function antigravityDiffDetail(content: AcpToolCall['content']): string {
-  const blocks: string[] = [];
-  for (const item of content ?? []) {
-    if (item?.type !== 'diff' || typeof item.newText !== 'string') continue;
-    const header = `${item.path ?? 'file'}${typeof item.oldText === 'string' ? '' : ' (new file)'}`;
-    const removed = typeof item.oldText === 'string' && item.oldText ? item.oldText.replace(/\n$/, '').split('\n').map((line: string) => `- ${line}`) : [];
-    const added = item.newText ? item.newText.replace(/\n$/, '').split('\n').map((line: string) => `+ ${line}`) : [];
-    blocks.push([header, ...removed, ...added].join('\n'));
-  }
-  const text = blocks.join('\n\n');
-  return text.length > MAX_DIFF_DETAIL_CHARS ? `${text.slice(0, MAX_DIFF_DETAIL_CHARS)}\n…` : text;
-}
+export const antigravityDiffDetail = acpDiffDetail;
 
 /** What the approval card shows: the command, or the file, plus the diff when there is one. */
 export function antigravityPermissionDetail(tool: AcpToolCall): string {
@@ -339,28 +283,7 @@ export function antigravityPermissionDetail(tool: AcpToolCall): string {
 }
 
 /** Convert neutral MCP servers to the ACP `mcpServers` shape (name/value lists, not maps). */
-export function antigravityMcpServers(servers: Record<string, HarnessMcpServerConfig> | undefined): Array<Record<string, unknown>> {
-  const result: Array<Record<string, unknown>> = [];
-  for (const [name, server] of Object.entries(servers ?? {})) {
-    if (!server) continue;
-    if ('url' in server) {
-      result.push({
-        type: server.type === 'sse' ? 'sse' : 'http',
-        name,
-        url: server.url,
-        headers: Object.entries(server.headers ?? {}).map(([headerName, value]) => ({ name: headerName, value })),
-      });
-    } else if (typeof server.command === 'string') {
-      result.push({
-        name,
-        command: server.command,
-        args: server.args ?? [],
-        env: Object.entries(server.env ?? {}).map(([envName, value]) => ({ name: envName, value })),
-      });
-    }
-  }
-  return result;
-}
+export const antigravityMcpServers = acpMcpServers;
 
 export interface AntigravityModelInfo { value: string; displayName: string; description: string }
 
@@ -374,34 +297,10 @@ export function antigravityModels(result: any): AntigravityModelInfo[] {
 }
 
 /** `usage_update {used, size}` to the shared /context snapshot. */
-export function antigravityContextUsage(used: number, size: number, model: string): HarnessContextUsage | null {
-  if (!Number.isFinite(used) || !Number.isFinite(size) || size <= 0) return null;
-  const totalTokens = Math.max(0, used);
-  return {
-    categories: [
-      { name: 'Context in use', tokens: totalTokens, color: '#4b9cd3', kind: 'used' },
-      { name: 'Free', tokens: Math.max(0, size - totalTokens), color: '#d9dde3', kind: 'free' },
-    ],
-    totalTokens,
-    maxTokens: size,
-    percentage: Math.min(100, (totalTokens / size) * 100),
-    model,
-  };
-}
+export const antigravityContextUsage = acpContextUsage;
 
 /** The `usage` object that ends a `session/prompt`. */
-export function antigravityTurnTokens(usage: any): UsageTokenTotals | undefined {
-  if (!usage || typeof usage !== 'object') return undefined;
-  const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
-  return {
-    total: num(usage.totalTokens),
-    input: num(usage.inputTokens),
-    output: num(usage.outputTokens),
-    cachedInput: num(usage.cachedReadTokens),
-    cacheWriteInput: num(usage.cachedWriteTokens),
-    reasoning: num(usage.thoughtTokens),
-  };
-}
+export const antigravityTurnTokens = acpTurnTokens;
 
 /** Streaming chunks are covered by the finished message; logging each would bloat the raw log. */
 const UNLOGGED_UPDATES = new Set(['agent_message_chunk', 'agent_thought_chunk', 'usage_update', 'user_message_chunk', 'available_commands_update']);
@@ -1508,7 +1407,7 @@ export class AntigravitySession {
     const status = tool.status;
     if ((status === 'completed' || status === 'failed') && !this.settledTools.has(callId)) {
       this.settledTools.add(callId);
-      if (status === 'completed' && (EDIT_KINDS.has(merged.kind ?? '') || merged.name === 'write_file' || merged.name === 'edit_file')) {
+      if (status === 'completed' && (ACP_EDIT_KINDS.has(merged.kind ?? '') || merged.name === 'write_file' || merged.name === 'edit_file')) {
         const paths = antigravityEditedPaths(merged);
         if (paths.length > 0) callbacks.onFilesEdited?.(paths);
       }
@@ -2267,7 +2166,7 @@ export class AntigravitySession {
     const kind = tool.kind;
     const disallowed = this.options?.disallowedTools;
     // Defence in depth for the per-thread denylist: refuse the shell and file edits whatever mode agy is in.
-    const denied = (kind === 'execute' && isShellDenied(disallowed)) || (EDIT_KINDS.has(kind ?? '') && isEditDenied(disallowed));
+    const denied = (kind === 'execute' && isShellDenied(disallowed)) || (ACP_EDIT_KINDS.has(kind ?? '') && isEditDenied(disallowed));
     const hostTool = this.isBridgedHostTool(tool);
     const decision = denied
       ? 'deny'
