@@ -42,6 +42,8 @@ function makeView(opts: { activeThreadId?: string | null } = {}) {
     focus: vi.fn(),
     setContext: vi.fn(),
     clearAttachments: vi.fn(),
+    resetRunOn: vi.fn(),
+    refreshRunOnCwd: vi.fn(),
   };
   const plugin = { manager, settings, saveSettings: vi.fn(async () => undefined), getEffectiveCwd: () => '/repo' };
   const view = Object.assign(Object.create(ThreadsView.prototype), {

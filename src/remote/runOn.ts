@@ -4,6 +4,145 @@
  * picker, the dashboards that forward its result, and the tests agree.
  */
 import type { RemoteDaemonConfig } from '../types';
+import type { ConnectionStatus } from './DaemonClient';
+import type { RemoteConnection } from '../composerSettings';
+
+/** Sentinel target ID in `PluginSettings.runOnPriority` representing "This computer". */
+export const RUN_ON_LOCAL_TARGET = ':local';
+
+/** Map a daemon client's connection status to the composer indicator's connection state. */
+export function connectionStatusToRemoteConnection(status: ConnectionStatus | undefined): RemoteConnection {
+  if (status === 'connected') return 'connected';
+  if (status === 'unreachable' || status === 'unauthorized' || status === 'incompatible' || status === 'closed') {
+    return 'unreachable';
+  }
+  return 'pending';
+}
+
+/**
+ * Normalize a configured `runOnPriority` against the currently valid universe of targets.
+ * Desktop universe is `[RUN_ON_LOCAL_TARGET, ...daemons.map(d => d.id)]`; mobile excludes `:local`.
+ * When `priority` is `undefined`, all valid targets are active in default order and none are excluded.
+ */
+export function normalizeRunOnPriority(
+  priority: readonly string[] | undefined,
+  daemons: readonly RemoteDaemonConfig[],
+  isMobile: boolean,
+): { active: string[]; excluded: string[] } {
+  const universe: string[] = [];
+  const seenUniverse = new Set<string>();
+  const addUniverse = (id: string) => {
+    if (!seenUniverse.has(id)) {
+      seenUniverse.add(id);
+      universe.push(id);
+    }
+  };
+  if (!isMobile) addUniverse(RUN_ON_LOCAL_TARGET);
+  for (const d of daemons) addUniverse(d.id);
+
+  if (priority === undefined) {
+    return { active: universe, excluded: [] };
+  }
+
+  const active: string[] = [];
+  const activeSet = new Set<string>();
+  for (const id of priority) {
+    if (seenUniverse.has(id) && !activeSet.has(id)) {
+      activeSet.add(id);
+      active.push(id);
+    }
+  }
+  const excluded = universe.filter((id) => !activeSet.has(id));
+  return { active, excluded };
+}
+
+/** Move the entry at `index` up (`-1`) or down (`1`) by one slot. Out-of-bounds moves are no-ops. */
+export function moveRunOnPriority(active: readonly string[], index: number, delta: -1 | 1): string[] {
+  const next = [...active];
+  const targetIndex = index + delta;
+  if (index < 0 || index >= next.length || targetIndex < 0 || targetIndex >= next.length) {
+    return next;
+  }
+  const tmp = next[index];
+  next[index] = next[targetIndex];
+  next[targetIndex] = tmp;
+  return next;
+}
+
+/** Exclude `targetId` from the active priority list (keeps the last remaining target if only one is left). */
+export function excludeRunOnPriority(active: readonly string[], targetId: string): string[] {
+  if (active.length <= 1) return [...active];
+  const next = active.filter((id) => id !== targetId);
+  return next.length > 0 ? next : [...active];
+}
+
+/** Append `targetId` to the active priority list if not already present. */
+export function includeRunOnPriority(active: readonly string[], targetId: string): string[] {
+  if (active.includes(targetId)) return [...active];
+  return [...active, targetId];
+}
+
+/** Remove a deleted daemon from a configured priority list, preserving `undefined`. */
+export function pruneRunOnPriority(
+  priority: readonly string[] | undefined,
+  removedDaemonId: string,
+): string[] | undefined {
+  if (priority === undefined) return undefined;
+  return priority.filter((id) => id !== removedDaemonId);
+}
+
+/**
+ * Pick the highest-priority reachable (or still-warming) default Run-on target.
+ * Never silently falls back to `:local` when `:local` was excluded from `priority`.
+ */
+export function resolveDefaultRunOn(input: {
+  priority: readonly string[] | undefined;
+  daemons: readonly RemoteDaemonConfig[];
+  getStatus: (daemonId: string) => ConnectionStatus | undefined;
+  isAllowed?: (daemonId: string | undefined) => boolean;
+  isMobile?: boolean;
+}): { daemonId: string | undefined; pendingDaemonIds: string[] } {
+  if (input.priority === undefined) {
+    return { daemonId: undefined, pendingDaemonIds: [] };
+  }
+  const daemonIds = new Set(input.daemons.map((d) => d.id));
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  for (const id of input.priority) {
+    if (seen.has(id)) continue;
+    const isValid = id === RUN_ON_LOCAL_TARGET ? !input.isMobile : daemonIds.has(id);
+    if (!isValid) continue;
+    const allowed = input.isAllowed?.(id === RUN_ON_LOCAL_TARGET ? undefined : id) ?? true;
+    if (!allowed) continue;
+    seen.add(id);
+    candidates.push(id);
+  }
+  if (candidates.length === 0) {
+    return { daemonId: undefined, pendingDaemonIds: [] };
+  }
+
+  const pendingDaemonIds: string[] = [];
+  for (const id of candidates) {
+    if (id === RUN_ON_LOCAL_TARGET) {
+      return { daemonId: undefined, pendingDaemonIds };
+    }
+    const status = input.getStatus(id);
+    if (status === 'connected') {
+      return { daemonId: id, pendingDaemonIds };
+    }
+    if (status === undefined || status === 'idle' || status === 'connecting') {
+      pendingDaemonIds.push(id);
+      return { daemonId: id, pendingDaemonIds };
+    }
+    // 'reconnecting' | 'unreachable' | 'unauthorized' | 'incompatible' | 'closed' -> skip to next candidate
+  }
+
+  const first = candidates[0];
+  return {
+    daemonId: first === RUN_ON_LOCAL_TARGET ? undefined : first,
+    pendingDaemonIds,
+  };
+}
 
 /** What a surface forwards to `dispatchNewThread` when the user picked a daemon. */
 export interface RunOnRemote {

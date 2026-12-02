@@ -18,6 +18,8 @@ export interface DispatchNewThreadOptions {
   permissionMode?: PluginSettings['permissionMode'];
   projectId?: string;
   remote?: { daemonId: string; cwd: string };
+  /** True when the caller explicitly chose Run-on (including "This computer"), bypassing priority auto-resolution. */
+  explicitRunOn?: boolean;
 }
 
 export interface NewConversationDispatchDeps {
@@ -55,6 +57,7 @@ export async function dispatchNewConversation(
   let opts: DispatchNewThreadOptions = {
     agentHarness,
     remote,
+    ...(remote === undefined ? { explicitRunOn: true } : {}),
     projectId: deps.projectId || undefined,
     ...(model ? { model } : {}),
     ...(permissionMode ? { permissionMode } : {}),

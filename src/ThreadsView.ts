@@ -1427,6 +1427,7 @@ export class ThreadsView extends ItemView {
       composer.setValue('');
       composer.clearAttachments();
       this.newConvProjectId = '';
+      composer.resetRunOn?.();
     }
     if (opts.projectId !== undefined) {
       this.newConvProjectId = this.manager.getProject(opts.projectId) ? opts.projectId : '';
@@ -1559,6 +1560,10 @@ export class ThreadsView extends ItemView {
         getMounts: (id) => this.plugin.localDaemonMounts(id),
         getProjects: () => this.manager.getProjects().map((p) => ({ name: p.name, cwd: this.manager.getProjectCwd(p) })),
         shareFolder: (hostPath) => this.plugin.shareLocalDaemonFolder(hostPath),
+        getRunOnPriority: () => this.plugin.settings.runOnPriority,
+        getDaemonStatus: (id) => this.plugin.daemonRegistry?.stateOf(id)?.status,
+        subscribeDaemonState: (l) => this.plugin.daemonRegistry?.onState(l) ?? (() => {}),
+        isMobile: Platform.isMobile,
       },
       onSend: (payload) => this.sendNewConversation(payload),
       getPttKey: () => this.plugin.settings.pttKey ?? '',
@@ -1573,6 +1578,7 @@ export class ThreadsView extends ItemView {
     const project = this.manager.getProject(this.newConvProjectId);
     const name = project?.name ?? 'No project';
     this.newConvInput.setContext(name, `Project: ${name}. Click to change.`);
+    this.newConvInput.refreshRunOnCwd?.();
   }
 
   private openNewConversationProjectPicker(event: MouseEvent): void {

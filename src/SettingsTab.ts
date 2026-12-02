@@ -19,6 +19,14 @@ import { daemonWsUrl, probeDaemon, type ProbeWorkspaces } from './remote/DaemonC
 import { daemonUseDenial, harnessDenyReason, hostExecState, mobileRemoteAccessAllowed, policyTargetOfDaemon } from './managedPolicy';
 import { LOCAL_DAEMON_ID } from './localDaemon/spec';
 import { connectionPill } from './remote/connectionPill';
+import {
+  RUN_ON_LOCAL_TARGET,
+  excludeRunOnPriority,
+  includeRunOnPriority,
+  moveRunOnPriority,
+  normalizeRunOnPriority,
+  pruneRunOnPriority,
+} from './remote/runOn';
 import { resolveSkillsSyncMode } from './remote/skillsSync';
 import { adminTokenSecretNameFor, remoteOAuthTokenSecretNameFor, checkDaemonInput, checkVaultMappingInput, describeTest, plainTransportWarning, tokenSecretNameFor, uniqueDaemonId, type DaemonTestOutcome } from './remote/daemonConfig';
 import { addNamedRow, buildPickerRows, checkAddByName, mergeSavedEntries, selectedEntries, type PickerRow, type PushableSecretSources } from './remote/pushedSecretPicker';
@@ -3861,7 +3869,8 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
     }
     this.renderLocalDaemonBlock(containerEl);
     const daemons = this.plugin.settings.remoteDaemons ?? (this.plugin.settings.remoteDaemons = []);
-    for (const daemon of visibleDaemons(daemons, Platform.isMobile)) {
+    const visible = visibleDaemons(daemons, Platform.isMobile);
+    for (const daemon of visible) {
       const state = this.plugin.daemonRegistry?.stateOf(daemon.id);
       const pill = connectionPill(state, daemon.name);
       const managed = daemon.managed === 'local-container';
@@ -3886,13 +3895,21 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
           const controller = this.plugin.localDaemon;
           if (!controller) return;
           if (!await promptConfirm(this.app, { message: DESCRIBE_REMOVE, confirmLabel: 'Remove', danger: true })) return;
-          try { await controller.remove({ removeData: true }); } catch (err) { new Notice(`Could not remove the local daemon: ${err instanceof Error ? err.message : String(err)}`, 9000); }
+          try {
+            await controller.remove({ removeData: true });
+            const pruned = pruneRunOnPriority(this.plugin.settings.runOnPriority, daemon.id);
+            if (pruned !== this.plugin.settings.runOnPriority) {
+              this.plugin.settings.runOnPriority = pruned;
+              await this.plugin.saveSettings();
+            }
+          } catch (err) { new Notice(`Could not remove the local daemon: ${err instanceof Error ? err.message : String(err)}`, 9000); }
           this.display();
           return;
         }
         const inUse = this.plugin.manager.getThreads().filter((t) => t.remote?.daemonId === daemon.id && t.status !== 'archived').length;
         if (inUse > 0 && !window.confirm(`${inUse} thread${inUse === 1 ? '' : 's'} run on "${daemon.name}". They stay in your list but cannot continue until a daemon with this id is configured again. Remove it?`)) return;
         this.plugin.settings.remoteDaemons = daemons.filter((d) => d.id !== daemon.id);
+        this.plugin.settings.runOnPriority = pruneRunOnPriority(this.plugin.settings.runOnPriority, daemon.id);
         await this.plugin.remoteSecretPush?.reconcile();
         this.app.secretStorage.setSecret(secretStorageKey(daemon.tokenSecretName), '');
         this.app.secretStorage.setSecret(secretStorageKey(adminTokenSecretNameFor(daemon.id)), '');
@@ -3901,6 +3918,9 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         this.plugin.daemonRegistry?.refresh();
         this.display();
       }));
+    }
+    if (visible.length > 0) {
+      this.renderRunOnPrioritySection(containerEl, visible);
     }
     new Setting(containerEl)
       .setName('Add a remote daemon')
@@ -3911,6 +3931,106 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         if (remoteBlock && !this.plugin.managedPolicy?.peek()?.remoteDaemon?.hosts) { btn.setDisabled(true); btn.setTooltip(remoteBlock); }
       });
     applySecretStorageCopy(this.app, containerEl.createEl('p', { cls: 'setting-item-description' }), (storage) => `${storage} The token never appears in data.json.`);
+  }
+
+  /** Settings -> Remote -> Default Run on priority: ordered fallback list for new conversations. */
+  private renderRunOnPrioritySection(containerEl: HTMLElement, visible: RemoteDaemonConfig[]): void {
+    const { active, excluded } = normalizeRunOnPriority(
+      this.plugin.settings.runOnPriority,
+      visible,
+      Platform.isMobile,
+    );
+    const daemonById = new Map(visible.map((d) => [d.id, d]));
+
+    const savePriority = async (next: string[] | undefined): Promise<void> => {
+      this.plugin.settings.runOnPriority = next;
+      await this.plugin.saveSettings();
+      this.plugin.warmRunOnPriorityDaemons();
+      this.display();
+    };
+
+    const header = new Setting(containerEl)
+      .setName('Default Run on priority')
+      .setDesc('New conversations pick the highest-priority reachable target automatically until you choose one manually. Targets excluded below are skipped during automatic fallback.');
+    if (this.plugin.settings.runOnPriority !== undefined) {
+      header.addButton((btn) => btn.setButtonText('Reset to default').onClick(() => {
+        void savePriority(undefined);
+      }));
+    }
+
+    const section = containerEl.createDiv({ cls: 'ct-run-on-priority' });
+    const listEl = section.createDiv({ cls: 'ct-run-on-priority-list' });
+    active.forEach((targetId, index) => {
+      const daemon = targetId === RUN_ON_LOCAL_TARGET ? undefined : daemonById.get(targetId);
+      const rowEl = listEl.createDiv({ cls: 'ct-run-on-priority-row' });
+      rowEl.createSpan({ cls: 'ct-run-on-priority-rank', text: String(index + 1) });
+      const labelEl = rowEl.createDiv({ cls: 'ct-run-on-priority-label' });
+      labelEl.createSpan({
+        cls: 'ct-run-on-priority-name',
+        text: targetId === RUN_ON_LOCAL_TARGET ? 'This computer' : (daemon?.name ?? targetId),
+      });
+      if (daemon) {
+        const pill = connectionPill(this.plugin.daemonRegistry?.stateOf(daemon.id), daemon.name);
+        labelEl.createSpan({
+          cls: `ct-remote-pill ct-remote-pill--${pill.kind} ct-remote-daemon-status`,
+          text: pill.label,
+          attr: { title: pill.title },
+        });
+      }
+      const actionsEl = rowEl.createDiv({ cls: 'ct-run-on-priority-actions' });
+      const upBtn = actionsEl.createEl('button', {
+        cls: 'ct-run-on-priority-btn',
+        text: '↑',
+        attr: { type: 'button', 'aria-label': 'Move up', title: 'Move up' },
+      });
+      upBtn.disabled = index === 0;
+      upBtn.addEventListener('click', () => { void savePriority(moveRunOnPriority(active, index, -1)); });
+
+      const downBtn = actionsEl.createEl('button', {
+        cls: 'ct-run-on-priority-btn',
+        text: '↓',
+        attr: { type: 'button', 'aria-label': 'Move down', title: 'Move down' },
+      });
+      downBtn.disabled = index === active.length - 1;
+      downBtn.addEventListener('click', () => { void savePriority(moveRunOnPriority(active, index, 1)); });
+
+      const excludeBtn = actionsEl.createEl('button', {
+        cls: 'ct-run-on-priority-btn',
+        text: 'Exclude',
+        attr: { type: 'button', title: 'Exclude from automatic fallback' },
+      });
+      excludeBtn.disabled = active.length <= 1;
+      excludeBtn.addEventListener('click', () => { void savePriority(excludeRunOnPriority(active, targetId)); });
+    });
+
+    if (excluded.length > 0) {
+      section.createDiv({ cls: 'ct-run-on-priority-excluded-heading', text: 'Excluded from automatic fallback' });
+      const excludedListEl = section.createDiv({ cls: 'ct-run-on-priority-list ct-run-on-priority-list--excluded' });
+      for (const targetId of excluded) {
+        const daemon = targetId === RUN_ON_LOCAL_TARGET ? undefined : daemonById.get(targetId);
+        const rowEl = excludedListEl.createDiv({ cls: 'ct-run-on-priority-row ct-run-on-priority-row--excluded' });
+        const labelEl = rowEl.createDiv({ cls: 'ct-run-on-priority-label' });
+        labelEl.createSpan({
+          cls: 'ct-run-on-priority-name',
+          text: targetId === RUN_ON_LOCAL_TARGET ? 'This computer' : (daemon?.name ?? targetId),
+        });
+        if (daemon) {
+          const pill = connectionPill(this.plugin.daemonRegistry?.stateOf(daemon.id), daemon.name);
+          labelEl.createSpan({
+            cls: `ct-remote-pill ct-remote-pill--${pill.kind} ct-remote-daemon-status`,
+            text: pill.label,
+            attr: { title: pill.title },
+          });
+        }
+        const actionsEl = rowEl.createDiv({ cls: 'ct-run-on-priority-actions' });
+        const includeBtn = actionsEl.createEl('button', {
+          cls: 'ct-run-on-priority-btn',
+          text: 'Include',
+          attr: { type: 'button', title: 'Include in automatic fallback' },
+        });
+        includeBtn.addEventListener('click', () => { void savePriority(includeRunOnPriority(active, targetId)); });
+      }
+    }
   }
 
   /** Settings -> Remote -> Local daemon: one-click managed daemon in a container on this Mac. Desktop only. */

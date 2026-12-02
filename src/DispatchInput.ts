@@ -1,6 +1,7 @@
 import { gateHarness, type HarnessGate } from './remote/harnessSupport';
 import { AGENT_HARNESSES, agentHarnessLabel, type AgentHarness, type PluginSettings, type RemoteDaemonConfig } from './types';
-import { resolveRunOn, runOnSuffix, type RunOnRemote, type RunOnSelection } from './remote/runOn';
+import { connectionStatusToRemoteConnection, resolveDefaultRunOn, resolveRunOn, runOnSuffix, type RunOnRemote, type RunOnSelection } from './remote/runOn';
+import type { ConnectionState, ConnectionStatus } from './remote/DaemonClient';
 import { suggestRemoteCwd } from './remote/vaultMapping';
 import type { RemoteFolderSource, FolderLoad } from './remote/folderSource';
 import { buildLocalDaemonChoices, parentPath, pickDefaultWorkspace, workspaceContaining, workspaceForPath, workspaceLabel } from './remote/workspaceChoice';
@@ -155,6 +156,14 @@ export interface DispatchInputOptions {
     getProjects?: () => Array<{ name: string; cwd: string }>;
     /** Share a Mac folder with the local daemon (adds it to the shared folders). Applies when the daemon is next updated. */
     shareFolder?: (hostPath: string) => Promise<void>;
+    /** Ordered priority list of default Run-on targets (`':local'` or daemon IDs); `undefined` = legacy default. */
+    getRunOnPriority?: () => readonly string[] | undefined;
+    /** Current connection status of a daemon, or `undefined` if not yet connected. */
+    getDaemonStatus?: (daemonId: string) => ConnectionStatus | undefined;
+    /** Subscribe to daemon connection state changes; returns an unsubscribe function. */
+    subscribeDaemonState?: (listener: (daemonId: string, state: ConnectionState) => void) => () => void;
+    /** Whether running on mobile (excludes `':local'` from automatic fallback). */
+    isMobile?: boolean;
   };
   /**
    * Called on every keydown/keyup to retrieve the current push-to-talk hotkey
@@ -237,6 +246,10 @@ export class DispatchInput {
   private selectedRunOn: RunOnSelection = {};
   /** The user typed in the remote folder field, so the suggestion no longer overwrites it. */
   private runOnCwdEdited = false;
+  /** The user explicitly picked a Run-on target, pinning it against automatic priority updates. */
+  private runOnUserOverride = false;
+  private unsubscribeDaemonState?: () => void;
+  private destroyed = false;
   /** Workspaces each daemon advertised, loaded when the menu opens (cleared on every open). */
   private runOnFolders = new Map<string, FolderLoad<WorkspaceInfo[]>>();
   private runOnLoadToken = 0;
@@ -463,8 +476,11 @@ export class DispatchInput {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.unsubscribeCommands?.();
     this.unsubscribeCommands = undefined;
+    this.unsubscribeDaemonState?.();
+    this.unsubscribeDaemonState = undefined;
     this.settingsPopover?.close();
     this.sttController?.destroy();
     this.hideFileDropdown();
@@ -639,18 +655,100 @@ export class DispatchInput {
       if (this.settingsPopover?.isOpen) this.settingsPopover.close(true);
       else this.openSettingsPopover();
     });
+    this.applyDefaultRunOn();
+    this.unsubscribeDaemonState?.();
+    this.unsubscribeDaemonState = this.options.harnessPicker?.subscribeDaemonState?.((daemonId) => {
+      if (this.destroyed) return;
+      if (!this.runOnUserOverride) {
+        this.applyDefaultRunOn();
+      }
+      if (this.selectedRunOn.daemonId === daemonId) {
+        this.renderHarnessIdentity();
+        if (this.settingsPopover?.isOpen) this.settingsPopover.refresh();
+      }
+    });
     this.renderHarnessIdentity();
+  }
+
+  /** Recompute the automatic Run-on default from priority + reachability unless the user overrode it. */
+  private applyDefaultRunOn(): void {
+    if (this.runOnUserOverride) return;
+    const picker = this.options.harnessPicker;
+    if (!picker) return;
+    const daemons = this.remoteDaemons();
+    const resolution = resolveDefaultRunOn({
+      priority: picker.getRunOnPriority?.(),
+      daemons,
+      getStatus: (id) => picker.getDaemonStatus?.(id),
+      isAllowed: (daemonId) => {
+        if (this.selectedHarness) {
+          if (this.managedReason(daemonId, this.selectedHarness)) return false;
+          if (daemonId) {
+            const daemon = daemons.find((d) => d.id === daemonId);
+            if (daemon && !this.gateHarnessOn(this.selectedHarness, daemon).ok) return false;
+          }
+        }
+        return true;
+      },
+      isMobile: picker.isMobile,
+    });
+
+    for (const id of resolution.pendingDaemonIds) {
+      const status = picker.getDaemonStatus?.(id);
+      if (status === undefined || status === 'idle') {
+        void picker.warmDaemon?.(id).then(() => {
+          if (!this.destroyed) this.applyDefaultRunOn();
+        });
+      }
+    }
+
+    if (resolution.daemonId !== this.selectedRunOn.daemonId) {
+      if (resolution.daemonId) {
+        const daemon = daemons.find((d) => d.id === resolution.daemonId);
+        const cwd = this.runOnCwdEdited && this.selectedRunOn.cwd !== undefined
+          ? this.selectedRunOn.cwd
+          : (daemon ? this.suggestedRemoteCwd(daemon).cwd : '');
+        this.selectedRunOn = { daemonId: resolution.daemonId, cwd };
+      } else {
+        this.selectedRunOn = {};
+      }
+      this.alignHarnessWithPolicy();
+      this.renderHarnessIdentity();
+      if (this.settingsPopover?.isOpen) this.settingsPopover.refresh();
+    }
+  }
+
+  /** Clear any manual Run-on override and re-apply the configured priority default. */
+  public resetRunOn(): void {
+    this.runOnUserOverride = false;
+    this.runOnCwdEdited = false;
+    this.applyDefaultRunOn();
+    this.refreshRunOnCwd();
+  }
+
+  /** Recompute the suggested remote folder for the active daemon when the user has not edited it. */
+  public refreshRunOnCwd(): void {
+    if (this.runOnCwdEdited) return;
+    const selected = this.activeDaemon();
+    if (!selected) return;
+    this.selectedRunOn = { daemonId: selected.id, cwd: this.suggestedRemoteCwd(selected).cwd };
   }
 
   private renderHarnessIdentity(): void {
     const btn = this.settingsBtn;
     if (!btn || !this.selectedHarness) return;
     const runOn = this.effectiveRunOn();
+    const active = runOn.daemonId ? this.remoteDaemons().find((d) => d.id === runOn.daemonId) : undefined;
     const d = describeComposerSettings({
       harness: this.selectedHarness,
       model: this.selectedModel ?? this.options.harnessPicker?.getDefaultModel?.(this.selectedHarness),
       activeModel: undefined,
-      remote: runOn.daemonId ? { daemonName: runOn.daemonId, connection: 'pending' } : undefined,
+      remote: runOn.daemonId
+        ? {
+            daemonName: active?.name ?? runOn.daemonId,
+            connection: connectionStatusToRemoteConnection(this.options.harnessPicker?.getDaemonStatus?.(runOn.daemonId)),
+          }
+        : undefined,
     });
     btn.empty();
     const body = btn.createSpan('ct-si-body');
@@ -660,6 +758,12 @@ export class DispatchInput {
     provider.appendChild(createGlyph(d.provider.glyph));
     const location = body.createSpan({ cls: 'ct-si-glyph ct-si-location', attr: { 'data-glyph': d.location.glyph } });
     location.appendChild(createGlyph(d.location.glyph));
+    if (d.location.marker) {
+      location.createSpan({
+        cls: `ct-si-marker ct-si-marker--${d.location.marker}`,
+        text: d.location.marker === 'unreachable' ? '!' : '',
+      });
+    }
     const chevron = body.createSpan('ct-si-chevron');
     chevron.setAttribute('aria-hidden', 'true');
     setIcon(chevron, 'chevron-up');
@@ -688,7 +792,12 @@ export class DispatchInput {
 
   /** The Run-on choice that applies. Any harness can run remotely; whether the daemon offers it is checked by {@link gateHarnessOn}. */
   private effectiveRunOn(): RunOnSelection {
-    return this.selectedRunOn.daemonId ? this.selectedRunOn : {};
+    if (!this.selectedRunOn.daemonId) return {};
+    if (!this.runOnCwdEdited && !this.selectedRunOn.cwd) {
+      const daemon = this.activeDaemon();
+      if (daemon) return { daemonId: daemon.id, cwd: this.suggestedRemoteCwd(daemon).cwd };
+    }
+    return this.selectedRunOn;
   }
 
   /** Can `daemon` host `harness`, going by what it advertised? Unknown capabilities do not block. */
@@ -748,6 +857,7 @@ export class DispatchInput {
   }
 
   private chooseRunOn(daemon: RemoteDaemonConfig | undefined): void {
+    this.runOnUserOverride = true;
     if (!daemon) this.runOnCwdEdited = false;
     const cwd = this.runOnCwdEdited && this.selectedRunOn.cwd !== undefined
       ? this.selectedRunOn.cwd
