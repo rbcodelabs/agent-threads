@@ -9,9 +9,9 @@ const settingsUrl = 'file://' + path.resolve('test/harness/settings.html');
 const NAME = 'Local daemon: concurrent turns';
 
 test('the help icon follows the row description after it loads', async ({ page }) => {
-  await page.goto(settingsUrl);
-  await page.waitForSelector('.ct-settings-shell');
-  await page.getByLabel('Settings section').selectOption('remote');
+  // Hosted mode (?section=remote) is the one that collapses descriptions behind (i) icons (applyHelpTextMode).
+  await page.goto(settingsUrl + '?section=remote');
+  await page.waitForSelector('.ct-settings-tab-body.is-hosted');
   const row = page.locator('.setting-item', { hasText: NAME });
   await expect(row.locator('.setting-item-description')).toContainText('3 concurrent turns', { timeout: 5000 });
   const icon = row.locator('.ct-help-icon');
