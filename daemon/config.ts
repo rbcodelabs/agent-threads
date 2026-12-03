@@ -8,7 +8,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { writeFileAtomic } from './fsutil';
 import { parseDaemonMcpServers, type DaemonMcpServers } from './mcpServers';
-import { parseCoordinationConfig, type CoordinationConfig, type RepoSpec } from '../src/protocol';
+import { parseCoordinationConfig, type CoordinationConfig, type LimitSource, type RepoSpec } from '../src/protocol';
 import { sanitizeConfiguredRepos } from './repos';
 import { REAL_HARNESSES, isRealHarness, type RealHarness } from './harnesses';
 
@@ -43,6 +43,8 @@ export interface DaemonConfig {
   allowBypass: boolean;
   /** At most this many turns run at once; further `session.send` is refused (retryable). */
   maxConcurrentTurns: number;
+  /** Where `maxConcurrentTurns` came from (flag > env > config.json > default); `limits.set` uses it to say whether a restart would revert a change. */
+  maxConcurrentTurnsSource: LimitSource;
   /** A session idle this long (no turn, nothing awaiting a human) is stopped; the next send cold-resumes it. 0 disables. */
   idleReapMinutes: number;
   /** Explicit path to the `claude` CLI; otherwise discovered on PATH and in the usual install dirs. */
@@ -309,6 +311,8 @@ export function resolveConfig(input: ConfigInputs = {}): DaemonConfig {
   const harness: HarnessKind = explicitHarness ?? harnesses[0];
   if (harness !== 'fake' && !harnesses.includes(harness)) throw new Error(`default harness ${harness} is not among the enabled harnesses (${harnesses.join(', ')})`);
   const envInt = (v: string | undefined) => (v !== undefined && v !== '' ? Number(v) : undefined);
+  const maxTurnsFlag = flags.maxConcurrentTurns;
+  const maxTurnsEnv = envInt(env.AGENT_THREADS_MAX_CONCURRENT_TURNS);
   const worktreeRootRaw = flags.worktreeRoot ?? (env.AGENT_THREADS_WORKTREE_ROOT || undefined) ?? file.worktreeRoot;
   const worktreeRoot = worktreeRootRaw ? resolve(expandHome(worktreeRootRaw)) : undefined;
   if (worktreeRoot && !isAbsolute(worktreeRoot)) throw new Error(`worktreeRoot "${worktreeRoot}" must be an absolute path`);
@@ -329,7 +333,8 @@ export function resolveConfig(input: ConfigInputs = {}): DaemonConfig {
     workspaces: [...new Set(workspaces.map((w) => resolve(w)))],
     readOnlyWorkspaces: [...new Set(readOnlyWorkspaces.map((w) => resolve(w)))],
     allowBypass: flags.allowBypass ?? (env.AGENT_THREADS_ALLOW_BYPASS === '1' || file.allowBypass === true),
-    maxConcurrentTurns: positiveInt('maxConcurrentTurns', flags.maxConcurrentTurns ?? envInt(env.AGENT_THREADS_MAX_CONCURRENT_TURNS) ?? file.maxConcurrentTurns ?? DEFAULT_MAX_CONCURRENT_TURNS, 1),
+    maxConcurrentTurns: positiveInt('maxConcurrentTurns', maxTurnsFlag ?? maxTurnsEnv ?? file.maxConcurrentTurns ?? DEFAULT_MAX_CONCURRENT_TURNS, 1),
+    maxConcurrentTurnsSource: maxTurnsFlag !== undefined ? 'flag' : maxTurnsEnv !== undefined ? 'env' : file.maxConcurrentTurns !== undefined ? 'file' : 'default',
     idleReapMinutes: positiveInt('idleReapMinutes', flags.idleReapMinutes ?? envInt(env.AGENT_THREADS_IDLE_REAP_MINUTES) ?? file.idleReapMinutes ?? DEFAULT_IDLE_REAP_MINUTES, 0),
     journalTtlDays: positiveInt('journalTtlDays', flags.journalTtlDays ?? envInt(env.AGENT_THREADS_JOURNAL_TTL_DAYS) ?? file.journalTtlDays ?? DEFAULT_JOURNAL_TTL_DAYS, 0),
     journalMaxMb: positiveInt('journalMaxMb', flags.journalMaxMb ?? envInt(env.AGENT_THREADS_JOURNAL_MAX_MB) ?? file.journalMaxMb ?? DEFAULT_JOURNAL_MAX_MB, 0),

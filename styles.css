@@ -12094,3 +12094,17 @@ button.ct-agent-crumb:focus-visible {
 
 /* A pending-count badge carries a bell so it is never mistaken for the thread count beside it. */
 .ct-orch-chip-count svg { width: 9px; height: 9px; }
+
+/* Settings -> Remote daemons -> Concurrent turns */
+.ct-remote-limits { margin: 12px 0; }
+.ct-remote-limits h3 { margin: 0 0 4px; }
+.ct-remote-limits-running { margin: 6px 0 2px; }
+.ct-remote-limits-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.ct-remote-limits-input { width: 6em; min-width: 0; }
+.ct-remote-limits-message, .ct-remote-limits-warning, .ct-remote-limits-note { overflow-wrap: anywhere; }
+.ct-remote-limits-message:empty, .ct-remote-limits-note--empty { display: none; }
+@media (max-width: 600px) {
+  .ct-remote-limits-controls button, .ct-remote-limits-controls input, .ct-remote-limits .ct-modal-button-row button { min-height: 44px; }
+  .ct-remote-limits-controls { gap: 8px; }
+  .ct-remote-limits-controls button { flex: 1 1 auto; }
+}

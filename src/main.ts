@@ -119,6 +119,7 @@ import {
 } from './managedPolicy';
 import { createRemoteFolderSource, type RemoteFolderSource } from './remote/folderSource';
 import { createRemoteReposSource, type RemoteReposSource } from './remote/repos';
+import { createRemoteLimitsSource, type RemoteLimitsSource } from './remote/limits';
 import { RemoteSkillsSync, resolveSkillsSyncMode } from './remote/skillsSync';
 import { createPluginWebSocketFactory } from './remote/pluginWebSocket';
 import { redactForStorage, setKnownSecretsProvider } from './secretRedaction';
@@ -332,6 +333,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
   remoteFolders: RemoteFolderSource | null = null;
   /** Repositories each remote daemon keeps cloned (Settings, Remote, edit daemon). */
   remoteRepos: RemoteReposSource | null = null;
+  /** The daemon's concurrent-turn cap (Settings, Remote daemons). Changing it uses a short-lived admin connection. */
+  remoteLimits: RemoteLimitsSource | null = null;
   persistence!: VaultPersistence;
   inProcessSummarizer!: InProcessSummarizer;
   wakeLock!: WakeLockService;
@@ -752,6 +755,18 @@ export default class ClaudeThreadsPlugin extends Plugin {
     this.registerInterval(window.setInterval(() => { void this.remoteSecretPush?.reconcile(); }, 10 * 60 * 1000));
     this.remoteFolders = createRemoteFolderSource(this.daemonRegistry);
     this.remoteRepos = createRemoteReposSource(this.daemonRegistry);
+    this.remoteLimits = createRemoteLimitsSource(this.daemonRegistry, {
+      adminToken: (id) => {
+        const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === id);
+        return daemon ? this.app.secretStorage.getSecret(secretStorageKey(adminTokenSecretNameFor(daemon.id))) || undefined : undefined;
+      },
+      createClient: (id, adminToken) => {
+        const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === id);
+        if (!daemon) throw new Error('This daemon is no longer configured.');
+        return this.createAdminDaemonClient(daemon, adminToken, { reconnect: false });
+      },
+      warm: (client, timeoutMs) => warmClient(client as DaemonClient, timeoutMs),
+    });
     this.register(() => { this.daemonRegistry?.disposeAll(); });
     this.manager.remoteDaemons = this.daemonRegistry;
     this.manager.managedPolicy = this.managedPolicy;

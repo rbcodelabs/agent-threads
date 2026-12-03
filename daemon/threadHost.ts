@@ -255,6 +255,19 @@ export class ThreadHost {
     return { busy, lastActivityAt: last };
   }
 
+  /** The cap on turns running at once; undefined = unbounded. */
+  get maxConcurrentTurns(): number | undefined {
+    return this.opts.maxConcurrentTurns;
+  }
+
+  /**
+   * Change the cap while running. `send` reads it on every call, so this takes effect for the next send. Turns already
+   * running are never touched: lowering below the number in flight only refuses new sends until enough have finished.
+   */
+  setMaxConcurrentTurns(n: number): void {
+    this.opts.maxConcurrentTurns = n;
+  }
+
   /** Turns running right now across all sessions (what `maxConcurrentTurns` bounds). */
   turnsInFlight(): number {
     let n = 0;

@@ -24,6 +24,7 @@ import type { RawData, WebSocket } from 'ws';
 import {
   AUTH_SIGNIN_CAPABILITY,
   COORDINATION_CAPABILITY,
+  LIMITS_CAPABILITY,
   CLOSE_SLOW_CONSUMER,
   CLOSE_UNAUTHORIZED,
   MCP_SYNC_CAPABILITY,
@@ -58,6 +59,7 @@ import type { PathAccess } from './sessionPolicy';
 import type { ControlRegistry } from './controlRegistry';
 import type { FailureThrottle } from './failureThrottle';
 import { harnessCapabilities, isRealHarness, type RealHarness } from './harnesses';
+import { LimitsError, type LimitsControl } from './limits';
 import { HostError, type ThreadHost, type ThreadJournal } from './threadHost';
 import type { CoordinationService } from './coordination/service';
 import { scopeSatisfies, type TokenScope, type TokenStore, type VerifiedToken } from './tokenStore';
@@ -85,7 +87,7 @@ export function raiseFrameLimit(ws: WebSocket, bytes: number): boolean {
 /** Stop handing frames to the socket once this much is already buffered in it. */
 const SOCKET_HIGH_WATER = 256 * 1024;
 /** What every daemon build speaks; `harness.<kind>` is added from the configured session host. */
-export const BASE_CAPABILITIES = ['session.channel', 'journal.resume', 'cmd.idempotency', 'requests.reopen', 'session.cold_resume', 'path.check', 'workspaces.list', 'path.list', 'file.read', 'host.tools', 'creds.push', 'mcp.status', 'repos', MCP_SYNC_CAPABILITY, SKILLS_SYNC_CAPABILITY];
+export const BASE_CAPABILITIES = ['session.channel', 'journal.resume', 'cmd.idempotency', 'requests.reopen', 'session.cold_resume', 'path.check', 'workspaces.list', 'path.list', 'file.read', 'host.tools', 'creds.push', 'mcp.status', 'repos', LIMITS_CAPABILITY, MCP_SYNC_CAPABILITY, SKILLS_SYNC_CAPABILITY];
 /**
  * `harness.<kind>` for each harness a client may request, plus `harness.<kind>.<feature>` for what that harness
  * supports (see `HARNESS_FEATURES`). The scripted fake advertises only `harness.fake`.
@@ -132,6 +134,8 @@ export interface ServerContext {
   creds: CredStore;
   /** The repositories the daemon keeps cloned (`repos.sync`, `repos.status`). */
   repos: ReposManager;
+  /** The adjustable limits (`limits.get`, `limits.set`). */
+  limits: LimitsControl;
   /** Skill trees pushed by admin clients (`skills.*`). */
   skills: SkillStore;
   /** MCP server definitions synced by the app (`mcp.sync`). */
@@ -191,6 +195,9 @@ export const REQUIRED_SCOPE: Record<string, TokenScope> = {
   // Changing the list runs git against remotes with the stored token; looking at it only shows names and states.
   'repos.sync': 'admin',
   'repos.status': 'read',
+  // Changes how much work the machine takes on at once (and writes config.json); looking only shows numbers.
+  'limits.set': 'admin',
+  'limits.get': 'read',
   // These write to the daemon's disk.
   'skills.sync': 'admin',
   'skills.put': 'admin',
@@ -529,6 +536,20 @@ export class Connection {
     return { ...reply };
   }
 
+  private limitsSet(maxConcurrentTurns: number, auth: VerifiedToken): unknown {
+    const from = this.ctx.limits.get().maxConcurrentTurns;
+    let reply;
+    try {
+      reply = this.ctx.limits.setMaxConcurrentTurns(maxConcurrentTurns);
+    } catch (err) {
+      if (err instanceof LimitsError) throw new CommandError(err.code, err.message);
+      throw err;
+    }
+    // Who changed it, from and to: numbers and ids only.
+    this.ctx.audit({ event: 'limits_set', tokenId: auth.id, from, to: reply.maxConcurrentTurns });
+    return { ...reply };
+  }
+
   private dispatch(frame: ClientFrame, auth: VerifiedToken): unknown {
     const { host } = this.ctx;
     switch (frame.type) {
@@ -660,6 +681,8 @@ export class Connection {
       }
       case 'repos.sync': return this.reposSync(frame.repos, frame.wait === true, auth);
       case 'repos.status': return { ...this.ctx.repos.status() };
+      case 'limits.get': return { ...this.ctx.limits.get() };
+      case 'limits.set': return this.limitsSet(frame.maxConcurrentTurns, auth);
       case 'mcp.sync': {
         const change = this.ctx.syncedMcp.replace(frame.servers, auth.id, this.ctx.configuredMcpNames());
         if (change.kept) {

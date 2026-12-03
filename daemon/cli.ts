@@ -21,6 +21,7 @@ import { githubReleases } from './update/release';
 import { AuditLog } from './auditLog';
 import { parseBoolEnv, readConfigFile, DEFAULT_AUTO_UPDATE_INTERVAL_MINUTES, DEFAULT_AUTO_UPDATE_QUIET_MINUTES } from './config';
 import { PROTOCOL_VERSION } from '../src/protocol';
+import { formatLimits, getLimits, parseLimitValue, setLimits } from './cmd/limits';
 import { fetchThreads, formatTable, jsonRecord, sortRows } from './cmd/list';
 import { processRuntime, type CliRuntime, type RawIo } from './cmd/runtime';
 import { runRun } from './cmd/run';
@@ -44,6 +45,8 @@ Usage:
                                           send credentials to a daemon (admin token); values never touch argv
   agent-threads mcp sync --stdin [--clear] [--strict]
                                           replace the MCP servers synced to a daemon (admin token); JSON name -> definition on stdin
+  agent-threads limits get [--json]       the concurrent-turn cap, where it comes from, and what is running (read token)
+  agent-threads limits set <n>            change the cap live and save it to config.json (admin token; 1 to 64)
   agent-threads doctor [--strict] [--json]  check this machine and the daemon
   agent-threads install [--dry-run] [--no-start]   set up the systemd user service (Linux)
   agent-threads update --check [--json]   current vs latest release, and whether/when auto-update would apply it
@@ -365,7 +368,7 @@ export async function runCli(argv: string[], io: Io = consoleIo, runtime?: Parti
     });
   }
 
-  if (cmd === 'list' || cmd === 'attach' || cmd === 'run' || cmd === 'doctor' || cmd === 'install' || cmd === 'creds' || cmd === 'mcp' || cmd === 'update') {
+  if (cmd === 'list' || cmd === 'attach' || cmd === 'run' || cmd === 'doctor' || cmd === 'install' || cmd === 'creds' || cmd === 'mcp' || cmd === 'limits' || cmd === 'update') {
     const rt: CliRuntime = { ...processRuntime(), ...runtime };
     const raw = toRawIo(io);
     try {
@@ -499,6 +502,22 @@ async function runClientCommand(cmd: string, p: Parsed, io: Io, raw: RawIo, rt: 
         if (json) io.out(JSON.stringify(reply));
         else for (const line of formatSync(reply)) io.out(line);
         return reply.kept || (p.bools.has('strict') && reply.rejected.length) ? EXIT.FAILED : EXIT.OK;
+      } finally {
+        client.dispose();
+      }
+    }
+    case 'limits': {
+      const sub = p.positionals[1];
+      if (sub !== 'get' && sub !== 'set') throw new CliError('usage: agent-threads limits get [--json] | limits set <n>', EXIT.USAGE);
+      // Validate before connecting: a typo is a usage error, not a connection attempt.
+      const wanted = sub === 'set' ? parseLimitValue(p.positionals[2]) : undefined;
+      const flags = connFlags(p);
+      const client = await connectDaemon(resolveConnectionSettings(flags, rt.env), { reconnect: false, connectTimeoutMs: flags.connectTimeoutMs, createSocket: rt.createSocket });
+      try {
+        const reply = wanted === undefined ? await getLimits(client) : await setLimits(client, wanted);
+        if (json) io.out(JSON.stringify(reply));
+        else for (const line of formatLimits(reply)) io.out(line);
+        return EXIT.OK;
       } finally {
         client.dispose();
       }

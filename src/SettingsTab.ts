@@ -28,7 +28,7 @@ import {
   pruneRunOnPriority,
 } from './remote/runOn';
 import { resolveSkillsSyncMode } from './remote/skillsSync';
-import { adminTokenSecretNameFor, remoteOAuthTokenSecretNameFor, checkDaemonInput, checkVaultMappingInput, describeTest, plainTransportWarning, tokenSecretNameFor, uniqueDaemonId, type DaemonTestOutcome } from './remote/daemonConfig';
+import { adminTokenSecretNameFor, remoteOAuthTokenSecretNameFor, checkDaemonInput, checkVaultMappingInput, concurrentTurnsNote, concurrentTurnsWarning, describeRunning, describeTest, parseConcurrentTurns, plainTransportWarning, tokenSecretNameFor, uniqueDaemonId, type DaemonTestOutcome } from './remote/daemonConfig';
 import { addNamedRow, buildPickerRows, checkAddByName, mergeSavedEntries, selectedEntries, type PickerRow, type PushableSecretSources } from './remote/pushedSecretPicker';
 import { applyDiscovery, describeVaultPick, pickVaultWorkspace, workspaceLabel } from './remote/workspaceChoice';
 import { createPluginWebSocketFactory } from './remote/pluginWebSocket';
@@ -63,6 +63,7 @@ import { promptConfirm } from './confirmModal';
 import { formatToolName } from './toolNameUtils';
 import { describeMcpServer } from './mcpStatus';
 import { describeRepo, formatRepoLines, parseRepoLines, type RemoteReposSource } from './remote/repos';
+import { LIMITS_NEEDS_ADMIN, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
 import type { McpServerStatusEntry } from './ClaudeSession';
 import { removeRemoteAlwaysAllow } from './remoteAlwaysAllow';
 
@@ -591,6 +592,8 @@ export class RemoteDaemonModal extends Modal {
       mcpStatus?(daemonId: string): McpServerStatusEntry[] | undefined;
       /** Repositories the daemon keeps cloned; absent when the plugin has no live connection layer. */
       repos?: RemoteReposSource;
+      /** The daemon's concurrent-turn cap (read, and change with an admin token); absent when the plugin has no live connection layer. */
+      limits?: RemoteLimitsSource;
       /** Names of the servers that run on this computer and can be proxied to a daemon (OAuth, Google Workspace). */
       proxiedServers?(): string[];
       /** Names of the user's own servers (Settings, MCP) that a daemon may be sent. */
@@ -657,6 +660,115 @@ export class RemoteDaemonModal extends Modal {
     void source.status(daemonId).then(show);
   }
 
+  /**
+   * "Concurrent turns": how many turns the daemon runs at once. Reading needs no admin token; changing does (a short-lived
+   * admin connection, see src/remote/limits.ts). Applies live on the daemon and is saved there, so no restart.
+   */
+  private renderLimits(parent: HTMLElement, daemonId: string, source: RemoteLimitsSource): void {
+    const el = parent.createDiv({ cls: 'ct-remote-limits' });
+    el.createEl('h3', { text: 'Concurrent turns' });
+    el.createDiv({ cls: 'setting-item-description', text: 'How many turns this daemon runs at once across all threads. A send beyond the limit waits and retries. A change applies immediately and is saved on the daemon; turns already running are never stopped.' });
+    const body = el.createDiv({ cls: 'ct-remote-limits-body' });
+    let poll: number | undefined;
+    let disposed = false;
+    this.onCloseCallbacks.push(() => { disposed = true; window.clearInterval(poll); });
+
+    const showProblem = (load: Extract<LimitsLoad, { ok: false }>): void => {
+      body.empty();
+      window.clearInterval(poll);
+      body.createDiv({ cls: `setting-item-description ct-remote-limits-message${load.reason === 'unsupported' ? '' : ' mod-warning'}`, text: load.detail, attr: { role: 'status' } });
+      if (load.reason === 'unsupported') return;
+      const row = body.createDiv('ct-modal-button-row');
+      row.createEl('button', { text: 'Refresh' }).addEventListener('click', () => { void load0(); });
+    };
+
+    const showValue = (first: Extract<LimitsLoad, { ok: true }>): void => {
+      let current = first.value;
+      const canSet = source.canSet(daemonId);
+      body.empty();
+      const running = body.createDiv({ cls: 'ct-remote-limits-running setting-item-description', attr: { 'aria-live': 'polite' } });
+      const controls = body.createDiv('ct-remote-limits-controls');
+      const input = controls.createEl('input', { cls: 'ct-remote-limits-input', attr: { type: 'number', inputmode: 'numeric', min: String(current.min), max: String(current.max), step: '1', 'aria-label': 'Concurrent turns' } });
+      const saveBtn = controls.createEl('button', { text: 'Save', cls: 'mod-cta' });
+      const resetBtn = controls.createEl('button', { text: `Reset to default (${current.default})` });
+      const message = body.createDiv({ cls: 'setting-item-description ct-remote-limits-message', attr: { role: 'status' } });
+      const note = body.createDiv({ cls: 'setting-item-description ct-remote-limits-note' });
+      let warning: HTMLElement | null = null;
+      let busy = false;
+      let dirty = false;
+      const say = (text: string, bad = false): void => { message.setText(text); message.toggleClass('mod-warning', bad); };
+      const refresh = (): void => {
+        running.setText(describeRunning(current.turnsInFlight));
+        const parsed = parseConcurrentTurns(input.value);
+        const changed = parsed.ok && parsed.value !== current.maxConcurrentTurns;
+        saveBtn.disabled = busy || !canSet || !changed;
+        resetBtn.disabled = busy || !canSet || current.maxConcurrentTurns === current.default;
+        input.disabled = busy || !canSet;
+        // A refused value is explained where the user is looking; a valid one clears the explanation.
+        if (!busy && canSet) {
+          if (!parsed.ok) say(parsed.reason, true);
+          else if (dirty) say('');
+        }
+        const warn = parsed.ok ? concurrentTurnsWarning(parsed.value, current.maxLiveSessions) : undefined;
+        if (warn) {
+          warning ??= body.createDiv({ cls: 'setting-item-description mod-warning ct-remote-limits-warning', attr: { role: 'status' } });
+          warning.setText(warn);
+        } else if (warning) {
+          warning.remove();
+          warning = null;
+        }
+        const n = concurrentTurnsNote(current);
+        note.setText(n ?? '');
+        note.toggleClass('ct-remote-limits-note--empty', !n);
+      };
+      input.value = String(current.maxConcurrentTurns);
+      if (!canSet) say(LIMITS_NEEDS_ADMIN);
+      input.addEventListener('input', () => { dirty = true; refresh(); });
+      const apply = async (n: number): Promise<void> => {
+        busy = true;
+        say('Saving…');
+        refresh();
+        const result = await source.set(daemonId, n);
+        busy = false;
+        if (disposed) return;
+        if (result.ok) {
+          current = result.value;
+          input.value = String(current.maxConcurrentTurns);
+          dirty = false;
+          refresh();
+          say(result.value.persistedButOverridden
+            ? `Saved. The new limit applies now, but a restart reverts to the ${result.value.source === 'env' ? 'environment variable' : 'flag'} value.`
+            : 'Saved. The new limit applies now; no restart needed.');
+        } else {
+          refresh();
+          say(`Not saved: ${result.detail}`, true);
+        }
+      };
+      saveBtn.addEventListener('click', () => { const p = parseConcurrentTurns(input.value); if (p.ok) void apply(p.value); });
+      resetBtn.addEventListener('click', () => { void apply(current.default); });
+      refresh();
+      // The running count is live: look again while the dialog is open, without touching what is being typed.
+      window.clearInterval(poll);
+      poll = window.setInterval(() => {
+        void source.get(daemonId).then((l) => {
+          if (disposed || busy || !l.ok) return;
+          current = l.value;
+          if (!dirty) input.value = String(current.maxConcurrentTurns);
+          refresh();
+        });
+      }, 5000);
+    };
+
+    const load0 = async (): Promise<void> => {
+      body.empty();
+      body.createDiv({ cls: 'setting-item-description ct-remote-limits-message', text: 'Loading…', attr: { role: 'status' } });
+      const load = await source.get(daemonId);
+      if (disposed) return;
+      if (load.ok) showValue(load); else showProblem(load);
+    };
+    void load0();
+  }
+
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
@@ -691,6 +803,7 @@ export class RemoteDaemonModal extends Modal {
     if (mcpServers) renderMcpServerStatus(contentEl.createDiv({ cls: 'ct-remote-mcp-status' }), mcpServers);
 
     if (this.existing && this.actions.repos) this.renderRepos(contentEl, this.existing.id, this.actions.repos);
+    if (this.existing && this.actions.limits) this.renderLimits(contentEl, this.existing.id, this.actions.limits);
 
     // Folders: chosen from what the daemon offers once a test has succeeded; typed paths live under Advanced.
     const foldersEl = contentEl.createDiv({ cls: 'ct-remote-folders' });
@@ -4198,6 +4311,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       ownServers: () => listMcpServers(this.plugin.settings).servers.map((x) => x.name),
       pushableSecrets: () => this.pushableSecretSources(),
       ...(this.plugin.remoteRepos ? { repos: this.plugin.remoteRepos } : {}),
+      ...(this.plugin.remoteLimits ? { limits: this.plugin.remoteLimits } : {}),
       save: async (config, token, adminToken) => {
         // Managed policy, read fresh: no registration (or edit) of a daemon the administrator disallowed.
         const denied = daemonUseDenial(await this.plugin.managedPolicy?.read(), policyTargetOfDaemon(config, LOCAL_DAEMON_ID));
