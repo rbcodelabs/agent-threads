@@ -12103,6 +12103,7 @@ button.ct-agent-crumb:focus-visible {
 .ct-remote-limits-input { width: 6em; min-width: 0; }
 .ct-remote-limits-message, .ct-remote-limits-warning, .ct-remote-limits-note { overflow-wrap: anywhere; }
 .ct-remote-limits-message:empty, .ct-remote-limits-note--empty { display: none; }
+.ct-remote-limits-message.mod-warning, .ct-remote-limits-warning { color: var(--text-error, var(--color-red)); }
 @media (max-width: 600px) {
   .ct-remote-limits-controls button, .ct-remote-limits-controls input, .ct-remote-limits .ct-modal-button-row button { min-height: 44px; }
   .ct-remote-limits-controls { gap: 8px; }

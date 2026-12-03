@@ -155,4 +155,38 @@ test.describe('Daemon editor: concurrent turns', () => {
       }
     });
   }
+
+  test('problems are drawn as errors, not as grey help text: validation, "Not saved" and the live-session warning', async ({ page }) => {
+    await openModal(page, 'set-fails');
+    const help = block(page).locator(':scope > .setting-item-description').first();
+    const colour = (l: Locator) => l.evaluate((e) => getComputedStyle(e).color);
+    const helpColour = await colour(help);
+    const isRed = (c: string) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g)!.map(Number); return r > g + 40 && r > b + 40; };
+
+    await input(page).fill('0');
+    await expect(message(page)).toHaveClass(/mod-warning/);
+    expect(await colour(message(page))).not.toBe(helpColour);
+    expect(isRed(await colour(message(page)))).toBe(true);
+
+    await input(page).fill('12');
+    const w = block(page).locator('.ct-remote-limits-warning');
+    await expect(w).toBeVisible();
+    expect(await colour(w)).not.toBe(helpColour);
+    expect(isRed(await colour(w))).toBe(true);
+
+    await input(page).fill('5');
+    await click(btn(page, 'Save'));
+    await expect(message(page)).toContainText('Not saved');
+    expect(isRed(await colour(message(page)))).toBe(true);
+  });
+
+  test('a non-error message (Saved) keeps the help-text colour', async ({ page }) => {
+    await openModal(page, 'loaded');
+    const help = block(page).locator(':scope > .setting-item-description').first();
+    await input(page).fill('6');
+    await click(btn(page, 'Save'));
+    await expect(message(page)).toContainText('Saved');
+    const [a, b] = await Promise.all([help, message(page)].map((l) => l.evaluate((e) => getComputedStyle(e).color)));
+    expect(b).toBe(a);
+  });
 });

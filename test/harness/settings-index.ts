@@ -354,6 +354,13 @@ const mockPlugin = {
     },
   },
   wakeLock: { setEnabled: () => {} },
+  // Stand-in for the daemon limits source: answers after a short delay so the "Loading…" row is rendered (and given its
+  // help icon) before the real text arrives (test/browser/local-daemon-limits-row.spec.ts).
+  remoteLimits: {
+    canSet: () => false,
+    get: () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, value: { maxConcurrentTurns: 3, source: 'default', default: 3, turnsInFlight: 2, maxLiveSessions: 8, min: 1, max: 64 } }), 150)),
+    set: async () => ({ ok: false, reason: 'no-admin-token', detail: 'no' }),
+  },
   // Minimal stand-in for the managed local daemon controller (Settings -> Remote -> Local daemon block, desktop only).
   // No container runtime exists in the harness, so its status snapshot is a rejection the block must tolerate.
   localDaemon: {

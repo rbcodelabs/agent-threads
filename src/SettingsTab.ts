@@ -4230,7 +4230,14 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         .onChange(async (value) => { await saveResources({ cpus: /^\s*\d+\s*$/.test(value) ? Number(value) : undefined }); }));
     // Read-only: the local daemon's admin token is minted inside the container and never reaches this app (credsPusher.ts).
     const limitsSetting = this.plugin.remoteLimits ? new Setting(containerEl).setName('Local daemon: concurrent turns').setDesc('Loading…') : undefined;
-    void this.plugin.remoteLimits?.get(LOCAL_DAEMON_ID).then((load) => { limitsSetting?.setDesc(describeLimitsReadOnly(load)); });
+    void this.plugin.remoteLimits?.get(LOCAL_DAEMON_ID).then((load) => {
+      if (!limitsSetting) return;
+      limitsSetting.setDesc(describeLimitsReadOnly(load));
+      // The help icon copied the "Loading…" text into its tooltip when the row was built; keep it in step with the real text.
+      const icon = limitsSetting.settingEl.querySelector<HTMLElement>('.ct-help-icon');
+      const text = limitsSetting.descEl.textContent?.trim() ?? '';
+      if (icon && text) { icon.setAttribute('title', text); icon.setAttribute('aria-label', `Help: ${text}`); }
+    });
     renderLocalDaemonPanel(setting.descEl, {
       isMobile: Platform.isMobile,
       pluginVersion: this.plugin.manifest.version,
