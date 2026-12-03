@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DaemonCommandError } from '../../src/remote/DaemonClient';
 import type { RemoteDaemonResolver } from '../../src/remote/DaemonRegistry';
-import { createRemoteLimitsSource, type LimitsClient } from '../../src/remote/limits';
+import { createRemoteLimitsSource, describeLimitsReadOnly, type LimitsClient } from '../../src/remote/limits';
 import { concurrentTurnsNote, concurrentTurnsWarning, describeRunning, parseConcurrentTurns } from '../../src/remote/daemonConfig';
 
 const REPLY = { maxConcurrentTurns: 3, source: 'default', default: 3, turnsInFlight: 1, maxLiveSessions: 8, min: 1, max: 64 };
@@ -176,5 +176,22 @@ describe('describeRunning', () => {
   it('says how many are running now', () => {
     expect(describeRunning(0)).toBe('0 running now');
     expect(describeRunning(2)).toBe('2 running now');
+  });
+});
+
+describe('describeLimitsReadOnly (the managed local daemon, where the admin token never leaves the container)', () => {
+  it('shows the value, its source and the live count, and says where it is changed', () => {
+    const text = describeLimitsReadOnly({ ok: true, value: { ...REPLY, turnsInFlight: 2 } as never });
+    expect(text).toMatch(/^3 concurrent turns/);
+    expect(text).toMatch(/2 running now/);
+    expect(text).toMatch(/default/);
+    expect(text).toMatch(/inside the container/i);
+  });
+  it('names a flag/env source', () => {
+    expect(describeLimitsReadOnly({ ok: true, value: { ...REPLY, source: 'env' } as never })).toMatch(/environment/i);
+  });
+  it('says it is unavailable (not an error dump) when the daemon cannot be asked or is too old', () => {
+    expect(describeLimitsReadOnly({ ok: false, reason: 'error', detail: 'boom' })).toMatch(/not available/i);
+    expect(describeLimitsReadOnly({ ok: false, reason: 'unsupported', detail: 'x' })).toMatch(/too old/i);
   });
 });

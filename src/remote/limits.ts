@@ -106,3 +106,18 @@ export function createRemoteLimitsSource(resolver: Pick<RemoteDaemonResolver, 'c
     },
   };
 }
+
+/**
+ * One line for the managed local daemon, read-only: its admin token is minted inside the container and never reaches this
+ * app, so changing the cap is done there (`agent-threads limits set <n>` or config.json inside the container).
+ */
+export function describeLimitsReadOnly(load: LimitsLoad): string {
+  if (!load.ok) {
+    return load.reason === 'unsupported'
+      ? 'Not available: this daemon is too old to report its limits. Update it.'
+      : 'Not available right now (the daemon is not running or did not answer).';
+  }
+  const v = load.value;
+  const from = v.source === 'default' ? 'the default' : v.source === 'file' ? 'its config.json' : v.source === 'flag' ? 'a command-line flag' : 'an environment variable';
+  return `${v.maxConcurrentTurns} concurrent turns (from ${from}), ${v.turnsInFlight} running now. Read-only here: the daemon's admin token stays inside the container, so change it from inside the container (agent-threads limits set <n>, or maxConcurrentTurns in its config.json).`;
+}

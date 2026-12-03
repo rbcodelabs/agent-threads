@@ -404,6 +404,8 @@ token created for that purpose. Nothing is ever put in the URL.
 | `agent-threads run [options] "<prompt>"` | open a new session, send one prompt, stream the answer, exit with a code for how it ended. |
 | `agent-threads creds push <kind> [NAME...] [--stdin] [--ttl T] [--remove]` | send credentials to the daemon (`admin` token). See "Pushing credentials from the CLI". |
 | `agent-threads mcp sync --stdin [--clear] [--strict]` | replace the MCP servers synced to the daemon (`admin` token): JSON `name -> definition` on stdin. See "MCP servers synced from the app". |
+| `agent-threads limits get [--json]` | the concurrent-turn cap, where it comes from (flag, env, `config.json` or default), and how many turns run now (`read` token). See "Concurrent turns". |
+| `agent-threads limits set <n>` | change the cap live (1 to 64) and save it to `config.json` (`admin` token). See "Concurrent turns". |
 | `agent-threads token create\|list\|revoke` | manage tokens (`--json` for scripts; `create --save` as above). |
 | `agent-threads doctor` | check the machine and the daemon (below). |
 | `agent-threads install` | set up the systemd user service (above). |
@@ -1030,6 +1032,35 @@ the agent is ignored here: where worktrees go is yours to set (`worktreeRoot` in
 **Pruning.** At daemon start, a worktree under the repo root's `.worktrees` (or your `worktreeRoot`) that nothing has touched
 for 14 days (`worktreePruneDays` in `config.json`, `0` = never) is removed with plain `git worktree remove`. Only a worktree
 that is also clean, fully pushed and not locked goes; anything else is left and logged. Branches are never deleted.
+
+## Concurrent turns
+
+`maxConcurrentTurns` (default 3) bounds how many turns the daemon runs at once, across all threads. A send beyond it is refused
+with a retryable `conflict` and the app retries with backoff (it is not queued, so a crash cannot lose a queue and the client
+sees the load). You can change it without SSH and without a restart:
+
+- **Settings, Remote daemons, Edit** shows a **Concurrent turns** block: the current value, how many turns are running now,
+  a number box (1 to 64), **Save** and **Reset to default (3)**. Changing it needs an admin token for that daemon (the same one used for
+  secrets and skills: Advanced, then save); without one the value is shown read-only with a hint. A daemon that predates this
+  (no `limits.config` capability) shows "too old to change limits here" and offers no control.
+- **CLI:** `agent-threads limits get` and `agent-threads limits set <n>`, over SSH or anywhere you have a token.
+- **Protocol:** `limits.get` (`read` scope) and `limits.set {maxConcurrentTurns}` (`admin` scope); capability `limits.config`.
+  Both reply `{maxConcurrentTurns, source, default, turnsInFlight, maxLiveSessions, min, max}`. `limits.set` accepts a whole
+  number from 1 to 64 (anything else is `bad_frame`), saves it to `config.json` **first**, then applies it live, and records
+  `{event: "limits_set", tokenId, from, to}` in the audit log. If `config.json` cannot be written, nothing changes and the error says so.
+
+What to know:
+
+- **Lowering never stops a running turn.** If 3 are running and you set 1, they finish; new sends are refused until fewer than
+  1 are running.
+- **Where the value comes from** (`source`): flag `--max-turns` > environment `AGENT_THREADS_MAX_CONCURRENT_TURNS` >
+  `config.json` > default. A change always applies now and is saved, but if the daemon is started with the flag or the environment
+  variable, that value wins again after a restart. The reply then carries `persistedButOverridden: true` and the app says so.
+- **Live sessions also limit parallelism.** Each running turn needs a live session, and `maxLiveSessions` (default 8) bounds those.
+  A cap above it is accepted, but the app warns that live sessions will be the binding limit. The two are not linked.
+- **The managed local daemon** shows its value read-only in Settings, Remote, "Local daemon: concurrent turns". Its admin token stays
+  inside the container by design, so change it from inside the container (`agent-threads limits set <n>`, or `maxConcurrentTurns`
+  in its `config.json`).
 
 ## Skills the daemon receives
 

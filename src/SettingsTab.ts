@@ -63,7 +63,7 @@ import { promptConfirm } from './confirmModal';
 import { formatToolName } from './toolNameUtils';
 import { describeMcpServer } from './mcpStatus';
 import { describeRepo, formatRepoLines, parseRepoLines, type RemoteReposSource } from './remote/repos';
-import { LIMITS_NEEDS_ADMIN, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
+import { LIMITS_NEEDS_ADMIN, describeLimitsReadOnly, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
 import type { McpServerStatusEntry } from './ClaudeSession';
 import { removeRemoteAlwaysAllow } from './remoteAlwaysAllow';
 
@@ -4228,6 +4228,9 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         .setPlaceholder('4')
         .setValue(this.plugin.settings.localDaemon?.cpus ? String(this.plugin.settings.localDaemon.cpus) : '')
         .onChange(async (value) => { await saveResources({ cpus: /^\s*\d+\s*$/.test(value) ? Number(value) : undefined }); }));
+    // Read-only: the local daemon's admin token is minted inside the container and never reaches this app (credsPusher.ts).
+    const limitsSetting = this.plugin.remoteLimits ? new Setting(containerEl).setName('Local daemon: concurrent turns').setDesc('Loading…') : undefined;
+    void this.plugin.remoteLimits?.get(LOCAL_DAEMON_ID).then((load) => { limitsSetting?.setDesc(describeLimitsReadOnly(load)); });
     renderLocalDaemonPanel(setting.descEl, {
       isMobile: Platform.isMobile,
       pluginVersion: this.plugin.manifest.version,
@@ -4235,7 +4238,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       snapshot: () => controller.snapshot(),
       snapshotQuick: () => controller.snapshot({ quick: true }),
       subscribe: (listener) => controller.subscribe(listener),
-      setVisible: (visible) => { for (const s of [setting, memorySetting, cpusSetting, projectFoldersSetting, syncedStdioSetting, watchdogSetting, foldersSetting, ...optionalSettings]) s.settingEl.style.display = visible ? '' : 'none'; },
+      setVisible: (visible) => { for (const s of [setting, memorySetting, cpusSetting, ...(limitsSetting ? [limitsSetting] : []), projectFoldersSetting, syncedStdioSetting, watchdogSetting, foldersSetting, ...optionalSettings]) s.settingEl.style.display = visible ? '' : 'none'; },
       confirm: (message) => promptConfirm(this.app, { message, confirmLabel: 'Continue', danger: false }),
       cancel: () => controller.cancel(),
       openUrl: (url) => { try { window.open(url, '_blank'); } catch { /* the panel keeps a link */ } },

@@ -57,7 +57,8 @@ test.describe('Daemon editor: concurrent turns', () => {
     expect(await setCalls(page)).toEqual([9, 3]);
   });
 
-  for (const bad of ['0', '65', '2.5', 'abc', '-1', '']) {
+  // A number input will not take letters at all, so "1e1" stands in for junk that a browser does let through.
+  for (const bad of ['0', '65', '2.5', '1e1', '-1', '']) {
     test(`validation: ${JSON.stringify(bad)} is refused inline and never sent`, async ({ page }) => {
       await openModal(page, 'loaded');
       await input(page).fill(bad);
