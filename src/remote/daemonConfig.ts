@@ -6,6 +6,7 @@
  */
 import type { RemoteDaemonConfig, RemoteVaultMapping } from '../types';
 import type { ProbePathCheck, ProbeResult, ProbeWorkspaces } from './DaemonClient';
+import { DEFAULT_MAX_CONCURRENT_TURNS_LIMIT, MAX_CONCURRENT_TURNS_MAX, MAX_CONCURRENT_TURNS_MIN, type LimitSource } from '../protocol/commands';
 import { normalizePosixPath } from './vaultMapping';
 
 export function slugifyDaemonName(name: string): string {
@@ -203,3 +204,34 @@ export function describeTest(result: ProbeResult, remoteRoot?: string): { tone: 
   const folder = describePathCheck(remoteRoot, result.pathCheck);
   return { tone: folder.tone, text: `${connection.text}. ${folder.text}` };
 }
+
+/** The "Concurrent turns" box: whole numbers from 1 to 64 (what `limits.set` accepts), trimmed. */
+export function parseConcurrentTurns(text: string): { ok: true; value: number } | { ok: false; reason: string } {
+  const t = text.trim();
+  const n = /^\d+$/.test(t) ? Number(t) : NaN;
+  if (Number.isInteger(n) && n >= MAX_CONCURRENT_TURNS_MIN && n <= MAX_CONCURRENT_TURNS_MAX) return { ok: true, value: n };
+  return { ok: false, reason: `Enter a whole number from ${MAX_CONCURRENT_TURNS_MIN} to ${MAX_CONCURRENT_TURNS_MAX}.` };
+}
+
+/**
+ * Each running turn needs a live session, so a cap above the daemon's live-session limit is never reached. Say so
+ * rather than silently coupling the two settings. undefined = nothing to warn about.
+ */
+export function concurrentTurnsWarning(value: number, maxLiveSessions: number | undefined): string | undefined {
+  if (!maxLiveSessions || value <= maxLiveSessions) return undefined;
+  return `${value} is above this daemon's live sessions limit (${maxLiveSessions}). Live sessions, not turns, will then limit how much runs at once.`;
+}
+
+/** Shown beside the value when a flag or environment variable (not config.json) decides it after a restart. */
+export function concurrentTurnsNote(limits: { source: LimitSource }): string | undefined {
+  if (limits.source === 'flag') return 'This daemon was started with --max-turns. A change applies now and is saved, but a restart reverts to the flag value.';
+  if (limits.source === 'env') return 'This daemon sets AGENT_THREADS_MAX_CONCURRENT_TURNS. A change applies now and is saved, but a restart reverts to that value.';
+  return undefined;
+}
+
+export function describeRunning(turnsInFlight: number): string {
+  return `${turnsInFlight} running now`;
+}
+
+/** What "Reset to default" labels itself with. */
+export const DEFAULT_CONCURRENT_TURNS = DEFAULT_MAX_CONCURRENT_TURNS_LIMIT;

@@ -88,6 +88,14 @@ export type ClientCommand =
   | { type: 'repos.sync'; repos?: RepoSpec[]; wait?: boolean }
   /** The state of each configured repository. Additive within v1. */
   | { type: 'repos.status' }
+  // Limits (admin to change, read to look). Capability `limits.config`. Additive within v1.
+  /** The concurrent-turn cap: its value, where it came from, and how many turns are running now. */
+  | { type: 'limits.get' }
+  /**
+   * Set the concurrent-turn cap: saved to `config.json` first, then applied live (no restart). Lowering it never ends
+   * a running turn; it only refuses new sends until enough have finished. Needs an admin token.
+   */
+  | { type: 'limits.set'; maxConcurrentTurns: number }
   // Skill delivery (admin: it writes to the daemon's disk). See ./skills.ts. Additive within v1.
   /** Manifest of the skill trees the client wants present. Replies `{ root, have, missing }`. */
   | { type: 'skills.sync'; trees: SkillTreeManifest[] }
@@ -171,6 +179,42 @@ export interface ReposReply {
   repos: RepoStatus[];
   /** Absolute workspace root the clones live under. */
   root: string;
+}
+
+/** Advertised in `welcome.capabilities` by a daemon that answers `limits.get` / `limits.set`. */
+export const LIMITS_CAPABILITY = 'limits.config';
+export const MAX_CONCURRENT_TURNS_MIN = 1;
+/** Upper bound accepted by `limits.set` (the config file itself only requires a whole number >= 1). */
+export const MAX_CONCURRENT_TURNS_MAX = 64;
+/** What a daemon runs with when nothing sets the cap. Mirrors `DEFAULT_MAX_CONCURRENT_TURNS` in daemon/config.ts. */
+export const DEFAULT_MAX_CONCURRENT_TURNS_LIMIT = 3;
+
+/** Where the effective cap came from at startup: command-line flag, environment variable, config.json, or the built-in default. */
+export type LimitSource = 'flag' | 'env' | 'file' | 'default';
+
+/** Reply to `limits.get` and `limits.set`. */
+export interface LimitsReply {
+  maxConcurrentTurns: number;
+  source: LimitSource;
+  /** The built-in default (what "Reset to default" sets). */
+  default: number;
+  /** Turns running right now across all sessions. */
+  turnsInFlight: number;
+  /** The daemon's live-session limit; each running turn needs a live session, so the lower of the two binds. */
+  maxLiveSessions: number;
+  min: number;
+  max: number;
+  /**
+   * The value saved to config.json is shadowed on the next restart by a flag or environment variable. It applies now
+   * regardless; only a restart reverts it.
+   */
+  persistedButOverridden?: boolean;
+}
+
+/** Check the cap of a `limits.set`. Returns a message naming the allowed range, or null. */
+export function validateMaxConcurrentTurns(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= MAX_CONCURRENT_TURNS_MIN && value <= MAX_CONCURRENT_TURNS_MAX) return null;
+  return `maxConcurrentTurns must be a whole number from ${MAX_CONCURRENT_TURNS_MIN} to ${MAX_CONCURRENT_TURNS_MAX}`;
 }
 
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -330,6 +374,8 @@ export const CLIENT_COMMAND_TYPES: Record<ClientCommandType, true> = {
   'creds.push': true,
   'repos.sync': true,
   'repos.status': true,
+  'limits.get': true,
+  'limits.set': true,
   'skills.sync': true,
   'skills.put': true,
   'skills.commit': true,

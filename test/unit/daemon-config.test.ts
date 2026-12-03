@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadOrCreateDaemonId, resolveConfig } from '../../daemon/config';
+import { loadOrCreateDaemonId, resolveConfig, updateConfigFile } from '../../daemon/config';
 
 const dirs: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'cfg-')); dirs.push(d); return d; };
@@ -96,5 +96,31 @@ describe('host tool settings', () => {
     expect([e.hostToolGraceSec, e.worktreeRoot]).toEqual([0, '/other']);
     expect(() => resolveConfig({ env: { DATA_DIR: dir, AGENT_THREADS_HOST_TOOL_GRACE_SEC: '-1' } })).toThrow(/hostToolGraceSec/);
     expect(() => resolveConfig({ env: { DATA_DIR: dir, AGENT_THREADS_HOST_TOOL_TIMEOUT_SEC: '0' } })).toThrow(/hostToolTimeoutSec/);
+  });
+});
+
+describe('maxConcurrentTurnsSource (where the effective cap came from)', () => {
+  it('is default with nothing set, file from config.json, env over file, flag over env', () => {
+    const dir = tmp();
+    expect(resolveConfig({ env: { DATA_DIR: dir } })).toMatchObject({ maxConcurrentTurns: 3, maxConcurrentTurnsSource: 'default' });
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ maxConcurrentTurns: 5 }));
+    expect(resolveConfig({ env: { DATA_DIR: dir } })).toMatchObject({ maxConcurrentTurns: 5, maxConcurrentTurnsSource: 'file' });
+    const env = { DATA_DIR: dir, AGENT_THREADS_MAX_CONCURRENT_TURNS: '2' };
+    expect(resolveConfig({ env })).toMatchObject({ maxConcurrentTurns: 2, maxConcurrentTurnsSource: 'env' });
+    expect(resolveConfig({ env, flags: { maxConcurrentTurns: 9 } })).toMatchObject({ maxConcurrentTurns: 9, maxConcurrentTurnsSource: 'flag' });
+  });
+
+  it('an empty env var is "not set", so the file still wins', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ maxConcurrentTurns: 4 }));
+    expect(resolveConfig({ env: { DATA_DIR: dir, AGENT_THREADS_MAX_CONCURRENT_TURNS: '' } })).toMatchObject({ maxConcurrentTurns: 4, maxConcurrentTurnsSource: 'file' });
+  });
+
+  it('updateConfigFile({maxConcurrentTurns}) is what a restart then reads, leaving other keys alone', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ allowBypass: true }));
+    updateConfigFile(dir, { maxConcurrentTurns: 7 });
+    expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'))).toEqual({ allowBypass: true, maxConcurrentTurns: 7 });
+    expect(resolveConfig({ env: { DATA_DIR: dir } })).toMatchObject({ maxConcurrentTurns: 7, maxConcurrentTurnsSource: 'file' });
   });
 });

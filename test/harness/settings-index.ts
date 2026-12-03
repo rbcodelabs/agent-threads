@@ -4,6 +4,8 @@ import { DEFAULT_SETTINGS, type PluginSettings, type Project, type ScheduledItem
 import { mockApp } from './obsidian-mock';
 import { McpRegistrationModal } from '../../src/confirmModal';
 import { secretStorageKey } from '../../src/secretUtils';
+import type { LimitsReply } from '../../src/protocol';
+import { LIMITS_TOO_OLD, type LimitsLoad, type RemoteLimitsSource } from '../../src/remote/limits';
 import { McpSyncEngine, type McpSyncTransport } from '../../src/remote/mcpSync';
 import { CODEX_VERSION, MANAGED_HARNESS_TARGETS } from '../../src/localDaemon/spec';
 import { snap as localDaemonSnapshot } from '../helpers/localDaemonSnap';
@@ -352,6 +354,13 @@ const mockPlugin = {
     },
   },
   wakeLock: { setEnabled: () => {} },
+  // Stand-in for the daemon limits source: answers after a short delay so the "Loading…" row is rendered (and given its
+  // help icon) before the real text arrives (test/browser/local-daemon-limits-row.spec.ts).
+  remoteLimits: {
+    canSet: () => false,
+    get: () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, value: { maxConcurrentTurns: 3, source: 'default', default: 3, turnsInFlight: 2, maxLiveSessions: 8, min: 1, max: 64 } }), 150)),
+    set: async () => ({ ok: false, reason: 'no-admin-token', detail: 'no' }),
+  },
   // Minimal stand-in for the managed local daemon controller (Settings -> Remote -> Local daemon block, desktop only).
   // No container runtime exists in the harness, so its status snapshot is a rejection the block must tolerate.
   localDaemon: {
@@ -490,7 +499,34 @@ void mcpSyncReady.then(() => tab.display());
  * Opens the Remote daemons edit dialog (remote-thread.spec.ts). `advertise` says what the stand-in daemon
  * answers to Test connection: its workspaces, or that it is too old to list them.
  */
-(window as any).__openRemoteDaemonModal = (opts: { advertise?: 'workspaces' | 'old'; saved?: boolean; url?: string; hostTools?: any; pushedSecrets?: string[] } = {}): void => {
+type LimitsScenario = 'loaded' | 'loading' | 'too-old' | 'no-admin' | 'error' | 'flag' | 'env' | 'set-fails' | 'recovers';
+
+/** A stand-in for the daemon's `limits.*` commands (test/browser/daemon-limits.spec.ts); every set call is recorded in `__limitsSetCalls`. */
+function mockLimitsSource(scenario: LimitsScenario): RemoteLimitsSource {
+  const state: LimitsReply = {
+    maxConcurrentTurns: 3, source: scenario === 'flag' ? 'flag' : scenario === 'env' ? 'env' : 'default', default: 3,
+    turnsInFlight: 1, maxLiveSessions: 8, min: 1, max: 64,
+  };
+  (window as any).__limitsFailNext = scenario === 'error';
+  return {
+    canSet: () => scenario !== 'no-admin',
+    get: async () => {
+      if (scenario === 'loading') return new Promise<LimitsLoad>(() => {});
+      if (scenario === 'too-old') return { ok: false, reason: 'unsupported', detail: LIMITS_TOO_OLD };
+      if ((window as any).__limitsFailNext) return { ok: false, reason: 'error', detail: 'connection refused' };
+      return { ok: true, value: { ...state } };
+    },
+    set: async (_id, n) => {
+      (window as any).__limitsSetCalls.push(n);
+      if (scenario === 'set-fails') return { ok: false, reason: 'error', detail: 'config.json is read-only' };
+      state.maxConcurrentTurns = n;
+      if (state.source === 'default') state.source = 'file';
+      return { ok: true, value: { ...state, ...(scenario === 'flag' || scenario === 'env' ? { persistedButOverridden: true } : {}) } };
+    },
+  };
+}
+
+(window as any).__openRemoteDaemonModal = (opts: { advertise?: 'workspaces' | 'old'; saved?: boolean; url?: string; hostTools?: any; pushedSecrets?: string[]; limits?: LimitsScenario } = {}): void => {
   const advertise = opts.advertise ?? 'workspaces';
   const existing = {
     id: 'my-server', name: 'my-server', url: opts.url ?? 'wss://my-server.tailnet-name.ts.net:8443', tokenSecretName: 'T',
@@ -512,6 +548,7 @@ void mcpSyncReady.then(() => tab.display());
         },
       },
     save: async (config: any) => { (window as any).__savedDaemon = config; },
+    ...(opts.limits ? { limits: mockLimitsSource(opts.limits) } : {}),
     proxiedServers: () => ['google-docs', 'hiptrip-new', 'vercel'],
     ownServers: () => ['docs', 'search'],
     pushableSecrets: () => ({

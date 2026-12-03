@@ -464,3 +464,29 @@ describe('mcp sync', () => {
     expect((await cli(['mcp', 'push'], {}, td.adminToken)).code).toBe(2);
   });
 });
+
+describe('limits get / set', () => {
+  it('get prints the cap, where it comes from, and what is running; --json is one object', async () => {
+    const r = await cli(['limits', 'get'], {}, readToken);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/concurrent turns: 3/);
+    expect(r.out).toMatch(/default/);
+    expect(r.out).toMatch(/0 running now/);
+    expect(JSON.parse((await cli(['limits', 'get', '--json'], {}, readToken)).out)).toMatchObject({ maxConcurrentTurns: 3, source: 'default', default: 3, turnsInFlight: 0, min: 1, max: 64 });
+  });
+
+  it('set <n> changes it live and writes config.json (admin token)', async () => {
+    const r = await cli(['limits', 'set', '5'], {}, td.adminToken);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/concurrent turns: 5/);
+    expect(JSON.parse(readFileSync(join(td.dataDir, 'config.json'), 'utf8')).maxConcurrentTurns).toBe(5);
+    expect(JSON.parse((await cli(['limits', 'get', '--json'], {}, readToken)).out)).toMatchObject({ maxConcurrentTurns: 5, source: 'file' });
+  });
+
+  it('set with a control token exits 4 (forbidden); a bad number is a usage error (2) before connecting', async () => {
+    expect((await cli(['limits', 'set', '5'], {}, controlToken)).code).toBe(4);
+    for (const bad of ['0', '65', '2.5', 'x']) expect((await cli(['limits', 'set', bad], {}, td.adminToken)).code, bad).toBe(2);
+    expect((await cli(['limits', 'set'], {}, td.adminToken)).code).toBe(2);
+    expect((await cli(['limits'], {}, td.adminToken)).code).toBe(2);
+  });
+});

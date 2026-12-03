@@ -29,6 +29,7 @@ import { SyncedMcpStore } from './syncedMcp';
 import { pruneIdleWorktrees } from './worktreePrune';
 import { listSubfolders, listWorkspaces } from './workspaces';
 import { readImageFile } from './fileRead';
+import { createLimitsControl } from './limits';
 import { Connection, DEFAULT_TIMINGS, MAX_OUTBOUND_BYTES, PRE_AUTH_MAX_FRAME_BYTES, capabilitiesFor, type ServerContext, type Timings } from './connection';
 import { ControlRegistry } from './controlRegistry';
 import { fakeHarnessFactory } from './fakeHarness';
@@ -256,6 +257,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     controllers,
     creds,
     repos,
+    limits: createLimitsControl({ dataDir: config.dataDir, source: config.maxConcurrentTurnsSource, maxLiveSessions: config.maxLiveSessions, host }),
     skills,
     syncedMcp,
     ...(signin ? { signin } : {}),
