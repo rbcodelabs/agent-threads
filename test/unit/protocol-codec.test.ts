@@ -77,7 +77,7 @@ describe('client frame codec', () => {
 
   it('has a validator for every command type (no command is accept-anything)', () => {
     // A frame with only the envelope must be rejected for every command that has required fields.
-    const noFields = new Set(['session.list', 'workspaces.list', 'repos.sync', 'repos.status', 'auth.signin.start', 'auth.signin.cancel', 'coordination.state']);
+    const noFields = new Set(['session.list', 'workspaces.list', 'repos.sync', 'repos.status', 'limits.get', 'auth.signin.start', 'auth.signin.cancel', 'coordination.state']);
     for (const type of Object.keys(CLIENT_COMMAND_TYPES)) {
       const r = decodeClientFrame(JSON.stringify({ v: 1, cmdId: 'x', type }));
       expect(r.ok, type).toBe(noFields.has(type));
