@@ -266,4 +266,37 @@ describe('decision and question blocks', () => {
     expect(sent).not.toContain('hunter2');
     expect(view.boardEl.textContent).not.toContain('hunter2');
   });
+
+  it('renders clickable external, vault, and thread links inside a decision box without opening the card or toggling radios', () => {
+    const d = decision({
+      question: 'Ship [PR #12](https://github.com/org/repo/pull/12) from [[thread:worker-1|Worker One]]?',
+      options: [
+        { label: 'Ship', description: 'See [[Docs/Release|Release Notes]]' },
+        { label: 'Hold', description: 'Check https://status.example.com' },
+      ],
+    });
+    const t = makeThread('t', { pendingDecisions: [d] });
+    const { view, plugin } = makeHarness([t]);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    view.render();
+
+    const decEl = view.boardEl.querySelector<HTMLElement>('.ct-kanban-decision')!;
+    const links = Array.from(decEl.querySelectorAll<HTMLAnchorElement>('a'));
+    expect(links.map((a) => a.textContent)).toEqual(['PR #12', 'Worker One', 'Release Notes', 'https://status.example.com']);
+
+    // Clicking external link opens URL and does not open the card's thread
+    links[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(openSpy).toHaveBeenCalledWith('https://github.com/org/repo/pull/12', '_blank', 'noopener,noreferrer');
+    expect(plugin.openThreadInChatView).not.toHaveBeenCalled();
+
+    // Clicking [[thread:...]] link opens the referenced thread
+    links[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(plugin.openThreadInChatView).toHaveBeenCalledWith('worker-1');
+
+    // Clicking a link inside an option description does not check that option's radio
+    const radios = decEl.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    links[3].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(openSpy).toHaveBeenCalledWith('https://status.example.com', '_blank', 'noopener,noreferrer');
+    expect(radios[1].checked).toBe(false);
+  });
 });

@@ -10,6 +10,9 @@
  * answer back into the DOM.
  */
 import type { AskQuestion } from './types';
+import { renderInlineLinks, type InlineLinkHandlers } from './inlineLinks';
+
+export type { InlineLinkHandlers };
 
 export interface QuestionFormClasses {
   question: string;
@@ -52,10 +55,11 @@ export const MOBILE_QUESTION_CLASSES: QuestionFormClasses = {
 
 let formCounter = 0;
 
-/** Clicking anywhere on a row toggles its input (radio: select; checkbox: flip). */
+/** Clicking anywhere on a row toggles its input (radio: select; checkbox: flip), except clicks on links. */
 function bindRowClick(row: HTMLElement, inputEl: HTMLInputElement): void {
   row.addEventListener('click', (e) => {
     if (e.target === inputEl) return;
+    if ((e.target as HTMLElement | null)?.closest?.('a')) return;
     if (inputEl.type === 'checkbox') inputEl.checked = !inputEl.checked;
     else inputEl.checked = true;
     inputEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -89,6 +93,7 @@ export function renderQuestionFields(
   questions: AskQuestion[],
   classes: QuestionFormClasses = DESKTOP_QUESTION_CLASSES,
   draft?: QuestionDraft,
+  linkHandlers?: InlineLinkHandlers,
 ): () => Record<string, string> {
   // Radio groups are document-scoped by name, so two forms on one page (the
   // Kanban board) must not share a group just because their question text matches.
@@ -97,8 +102,12 @@ export function renderQuestionFields(
 
   questions.forEach((q, qi) => {
     const qEl = body.createDiv({ cls: classes.question });
-    if (q.header) qEl.createEl('h3', { cls: classes.header, text: q.header });
-    qEl.createEl('p', { cls: classes.text, text: q.question });
+    if (q.header) {
+      const headerEl = qEl.createEl('h3', { cls: classes.header });
+      renderInlineLinks(headerEl, q.header, linkHandlers);
+    }
+    const textEl = qEl.createEl('p', { cls: classes.text });
+    renderInlineLinks(textEl, q.question, linkHandlers);
 
     const groupName = `qf${formId}-${qi}`;
     const optionsEl = qEl.createDiv({ cls: classes.options });
@@ -109,8 +118,12 @@ export function renderQuestionFields(
         attr: { type: q.multiSelect ? 'checkbox' : 'radio', name: groupName, value: opt.label },
       }) as HTMLInputElement;
       const labelEl = row.createEl('label', { cls: classes.optionLabel });
-      labelEl.createSpan({ cls: classes.optName, text: opt.label });
-      if (opt.description) labelEl.createSpan({ cls: classes.optDesc, text: opt.description });
+      const nameEl = labelEl.createSpan({ cls: classes.optName });
+      renderInlineLinks(nameEl, opt.label, linkHandlers);
+      if (opt.description) {
+        const descEl = labelEl.createSpan({ cls: classes.optDesc });
+        renderInlineLinks(descEl, opt.description, linkHandlers);
+      }
       bindRowClick(row, inputEl);
       optionInputs.push(inputEl);
     }

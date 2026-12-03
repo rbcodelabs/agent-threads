@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import '../setup/obsidian-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MOBILE_QUESTION_CLASSES, renderQuestionFields, type QuestionDraft } from '../../src/QuestionForm';
 import type { AskQuestion } from '../../src/types';
 
@@ -77,5 +77,56 @@ describe('renderQuestionFields', () => {
     text.value = 'hunter2';
     text.dispatchEvent(new Event('input', { bubbles: true }));
     expect(JSON.stringify(draft)).not.toContain('hunter2');
+  });
+
+  it('renders links in header, question, option labels, and descriptions without toggling the option on link click', () => {
+    const body = document.createElement('div');
+    const openExternal = vi.fn();
+    const openVaultLink = vi.fn();
+    const openThread = vi.fn();
+    const q: AskQuestion = {
+      header: 'See [[Docs/Release|Release Plan]]',
+      question: 'Approve [PR #7](https://github.com/org/repo/pull/7) from [[thread:t-42|Worker]]?',
+      options: [
+        {
+          label: 'Merge https://github.com/org/repo/pull/7',
+          description: 'Matches [[Specs/Auth|Auth Spec]]',
+        },
+        { label: 'Hold', description: '' },
+      ],
+      multiSelect: false,
+    };
+
+    const collect = renderQuestionFields(body, [q], undefined, undefined, { openExternal, openVaultLink, openThread });
+
+    const headerLink = body.querySelector<HTMLAnchorElement>('.ct-question-header a.internal-link')!;
+    const questionLinks = body.querySelectorAll<HTMLAnchorElement>('.ct-question-text a');
+    const optLabelLink = body.querySelector<HTMLAnchorElement>('.ct-question-opt-name a')!;
+    const optDescLink = body.querySelector<HTMLAnchorElement>('.ct-question-opt-desc a')!;
+    const firstRadio = body.querySelectorAll<HTMLInputElement>('input[type=radio]')[0];
+
+    expect(headerLink.textContent).toBe('Release Plan');
+    expect(questionLinks[0].textContent).toBe('PR #7');
+    expect(questionLinks[1].textContent).toBe('Worker');
+    expect(optLabelLink.textContent).toBe('https://github.com/org/repo/pull/7');
+    expect(optDescLink.textContent).toBe('Auth Spec');
+
+    // Clicking links inside option label/description must fire handlers and NOT select the radio
+    optLabelLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    optDescLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/org/repo/pull/7', false);
+    expect(openVaultLink).toHaveBeenCalledWith('Specs/Auth');
+    expect(firstRadio.checked).toBe(false);
+
+    // Header and question links also route properly
+    headerLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    questionLinks[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(openVaultLink).toHaveBeenCalledWith('Docs/Release');
+    expect(openThread).toHaveBeenCalledWith('t-42');
+
+    // Clicking the option row outside the link still selects it and collects the raw label
+    body.querySelector<HTMLElement>('.ct-question-option')!.click();
+    expect(firstRadio.checked).toBe(true);
+    expect(collect()[q.question]).toBe('Merge https://github.com/org/repo/pull/7');
   });
 });
