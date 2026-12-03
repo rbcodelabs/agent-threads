@@ -49,6 +49,7 @@ import { formatToolName } from './ClaudeSession';
 import { isHostExecPermission, normalizeToolCallStyle, type ToolPathContext } from './toolNameUtils';
 import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 import { applyToolCallStyleClass, refreshToolRowByUseId } from './toolCallDom';
+import { MAIN_WINDOW_ROWS, computeWindowStart } from './messageWindow';
 import { groupToolRuns, liveToolGroupKey, mergeAdjacentToolOnlyMessages, isBrowserTool } from './toolNameUtils';
 import { BrowserSessionPresenter, PLACEHOLDER_WHILE_SIGNING_IN } from './BrowserSessionPresenter';
 import { HARNESS_BRAND_ICONS } from './harnessBrandIcons';
@@ -109,6 +110,9 @@ const SCROLL_BOTTOM_THRESHOLD_PX = 40;
  * offset once content has streamed in since capture — `atBottom` lets the
  * restore land on the *current* bottom instead of a now-wrong fixed offset.
  */
+/** Per-render shared state for bulk transcript rendering (one host, optional off-screen parent). */
+interface BulkRenderContext { host?: MessageRenderHost; parent?: HTMLElement }
+
 interface AgentScrollState {
   scrollTop: number;
   atBottom: boolean;
@@ -338,6 +342,15 @@ export class ThreadsView extends ItemView {
 
   // Compressed view state
   private compressedView = false;
+  /** Rows (counted from the end) the main panel draws; grows with "Show earlier messages", resets per thread. */
+  private renderWindowRows = MAIN_WINDOW_ROWS;
+  private renderWindowThreadId: string | null = null;
+  /** Index into the merged row list of the first rendered row. */
+  private renderWindowStart = 0;
+  private olderRowEl: HTMLElement | null = null;
+  private loadingEarlier = false;
+  /** True while renderMessagesBody is bulk-appending rows; per-row work that only matters at the end is deferred. */
+  private bulkRendering = false;
   // Maps message id → summary text span, for async DOM updates after summary generation
   private summaryTextEls: Map<string, HTMLElement> = new Map();
   // Cache for group summaries (consecutive assistant turns between user messages).
@@ -3618,17 +3631,18 @@ export class ThreadsView extends ItemView {
    * A single-message group falls through to the normal appendMessage path so that
    * the existing per-message summary/expand logic is reused.
    */
-  private async appendAssistantGroup(group: ChatMessage[]): Promise<HTMLElement | null> {
+  private async appendAssistantGroup(group: ChatMessage[], bulk: BulkRenderContext = {}): Promise<HTMLElement | null> {
     if (group.length === 0) return null;
     if (group.length === 1) {
       // Single message — reuse normal compressed rendering
-      return await this.appendMessage(group[0]);
+      return await this.appendMessage(group[0], bulk);
     }
+    const parent = bulk.parent ?? this.messagesEl;
 
     const groupKey = group.map(m => m.id).join(':');
     const cachedSummary = this.groupSummaryCache.get(groupKey);
 
-    const el = this.messagesEl.createDiv('ct-message ct-message-assistant ct-message-compressed');
+    const el = parent.createDiv('ct-message ct-message-assistant ct-message-compressed');
 
     const content = el.createDiv('ct-message-content');
     const collapsedRow = content.createDiv('ct-compressed-row');
@@ -3650,7 +3664,7 @@ export class ThreadsView extends ItemView {
         this.renderToolCalls(msgEl, msg.toolCalls);
       }
       const msgContent = msgEl.createDiv('ct-message-content');
-      await this.renderMarkdown(msg.content, msgContent, { messageId: msg.id });
+      await (bulk.host ? renderSharedMarkdown(msg.content, msgContent, bulk.host, { messageId: msg.id }) : this.renderMarkdown(msg.content, msgContent, { messageId: msg.id }));
       lastMsgEl = msgEl;
     }
 
@@ -3983,6 +3997,8 @@ export class ThreadsView extends ItemView {
   private updateStickyUserHeader(): void {
     const btn = this.stickyUserEl;
     if (!btn || !this.messagesEl) return;
+    // Rect reads force layout; renderMessages() reschedules once the bulk render finishes.
+    if (this.bulkRendering) return;
     const setHidden = (hidden: boolean) => {
       btn.classList.toggle('ct-hidden', hidden);
       this.stickyUserLayerEl?.classList.toggle('ct-hidden', hidden);
@@ -4065,30 +4081,24 @@ export class ThreadsView extends ItemView {
     // per raw persisted turn. Purely a view-layer transform — thread.messages
     // itself is untouched.
     const rows = mergeAdjacentToolOnlyMessages(thread.messages);
-    let lastRenderedRowEl: HTMLElement | null = null;
-
-    if (this.compressedView) {
-      // In compressed view, consecutive assistant rows (between user/compact turns)
-      // are grouped into a single collapsible block so agentic runs collapse as one unit.
-      let i = 0;
-      while (i < rows.length) {
-        const msg = rows[i];
-        if (msg.role === 'assistant') {
-          const group: ChatMessage[] = [];
-          while (i < rows.length && rows[i].role === 'assistant') {
-            group.push(rows[i++]);
-          }
-          lastRenderedRowEl = await this.appendAssistantGroup(group);
-        } else {
-          lastRenderedRowEl = await this.appendMessage(msg);
-          i++;
-        }
-      }
-    } else {
-      for (const msg of rows) {
-        lastRenderedRowEl = await this.appendMessage(msg);
-      }
+    // A different thread starts from a fresh window; the same thread keeps whatever the user expanded.
+    if (this.renderWindowThreadId !== this.activeThreadId) {
+      this.renderWindowThreadId = this.activeThreadId;
+      this.renderWindowRows = MAIN_WINDOW_ROWS;
     }
+    const start = computeWindowStart(rows, this.renderWindowRows, this.compressedView);
+    this.renderWindowStart = start;
+    this.olderRowEl = null;
+    this.loadingEarlier = false;
+    if (start > 0) this.renderOlderRow(start);
+    let lastRenderedRowEl: HTMLElement | null = null;
+    this.bulkRendering = true;
+    try {
+      lastRenderedRowEl = await this.renderRowRange(rows, start, rows.length, { host: this.buildMessageRenderHost() });
+    } finally {
+      this.bulkRendering = false;
+    }
+    this.keepTrailingCardsAtBottom();
 
     const streamingBuffer = this.streamingBuffers.get(this.activeThreadId);
     // A buffered token/tool event is also evidence of a live turn. The session
@@ -4151,6 +4161,86 @@ export class ThreadsView extends ItemView {
     this.setRunningState(this.manager.isRunning(this.activeThreadId));
     this.browser?.syncStandalone(this.messagesEl);
     this.browser?.syncChrome();
+  }
+
+  /**
+   * Renders `rows[from, to)` through the shared item renderer into `bulk.parent` (default: the transcript),
+   * grouping assistant runs in compressed view. Returns the last row element drawn.
+   */
+  private async renderRowRange(rows: ChatMessage[], from: number, to: number, bulk: BulkRenderContext): Promise<HTMLElement | null> {
+    let last: HTMLElement | null = null;
+    if (this.compressedView) {
+      // Consecutive assistant rows (between user/compact turns) are grouped into one collapsible block
+      // so agentic runs collapse as one unit.
+      let i = from;
+      while (i < to) {
+        const msg = rows[i];
+        if (msg.role === 'assistant') {
+          const group: ChatMessage[] = [];
+          while (i < to && rows[i].role === 'assistant') group.push(rows[i++]);
+          last = await this.appendAssistantGroup(group, bulk);
+        } else {
+          last = await this.appendMessage(msg, bulk);
+          i++;
+        }
+      }
+    } else {
+      for (let i = from; i < to; i++) last = await this.appendMessage(rows[i], bulk);
+    }
+    return last;
+  }
+
+  /** The "Show earlier messages" row: first child of the transcript while rows before `start` are not drawn. */
+  private renderOlderRow(hiddenCount: number): void {
+    const row = this.messagesEl.createDiv('ct-messages-older');
+    row.setAttribute('data-ct-older', 'true');
+    const btn = row.createEl('button', { cls: 'ct-messages-older-btn', text: `Show earlier messages (${hiddenCount})` });
+    btn.addEventListener('click', () => { void this.loadEarlierMessages(); });
+    this.olderRowEl = row;
+  }
+
+  /**
+   * Draws the previous chunk of rows above the current window and keeps the viewport anchored:
+   * rows are built in a hidden stage (their markdown settles first, so heights are final), then
+   * moved in one step with scrollTop adjusted by the height they added.
+   */
+  private async loadEarlierMessages(): Promise<void> {
+    if (this.loadingEarlier || !this.activeThreadId || !this.olderRowEl?.isConnected) return;
+    const thread = this.manager.getThread(this.activeThreadId);
+    if (!thread) return;
+    const generation = this.messageContentController.signal;
+    const rows = mergeAdjacentToolOnlyMessages(thread.messages);
+    const end = Math.min(this.renderWindowStart, rows.length);
+    if (end <= 0) return;
+    const from = computeWindowStart(rows.slice(0, end), MAIN_WINDOW_ROWS, this.compressedView);
+    this.loadingEarlier = true;
+    const stage = this.messagesEl.createDiv('ct-messages-earlier-stage');
+    stage.hidden = true;
+    try {
+      await this.renderRowRange(rows, from, end, { host: this.buildMessageRenderHost(), parent: stage });
+      // A re-render or thread switch while the chunk was building owns the transcript now.
+      if (generation !== this.messageContentController.signal || !this.olderRowEl?.isConnected) return;
+      const scroller = this.messagesEl;
+      const beforeHeight = scroller.scrollHeight;
+      const beforeTop = scroller.scrollTop;
+      const anchor = this.olderRowEl.nextSibling;
+      const fragment = document.createDocumentFragment();
+      while (stage.firstChild) fragment.appendChild(stage.firstChild);
+      this.messagesEl.insertBefore(fragment, anchor);
+      this.renderWindowStart = from;
+      this.renderWindowRows = rows.length - from;
+      if (from > 0) {
+        const btn = this.olderRowEl.querySelector('button');
+        if (btn) btn.textContent = `Show earlier messages (${from})`;
+      } else {
+        this.olderRowEl.remove();
+        this.olderRowEl = null;
+      }
+      scroller.scrollTop = beforeTop + (scroller.scrollHeight - beforeHeight);
+    } finally {
+      stage.remove();
+      this.loadingEarlier = false;
+    }
   }
 
   /**
@@ -4461,11 +4551,11 @@ export class ThreadsView extends ItemView {
     );
   }
 
-  private async appendMessage(msg: ChatMessage): Promise<HTMLElement | null> {
+  private async appendMessage(msg: ChatMessage, bulk: BulkRenderContext = {}): Promise<HTMLElement | null> {
     // The message item itself (row, user text, thumbnails, footer, copy button, notices, dividers) is the shared
     // renderer's; what depends on this view's state is injected: the user-message menu, live tool rendering with the
     // browser-row registry, tool images a browser card may have claimed, and the compressed view.
-    const rendered = renderMessage(msg, this.messagesEl, this.buildMessageRenderHost(), {
+    const rendered = renderMessage(msg, bulk.parent ?? this.messagesEl, bulk.host ?? this.buildMessageRenderHost(), {
       density: 'full',
       linkPolicy: 'trusted',
       imageSrc: (ref, inline) => this.imageSrc(ref, inline),
@@ -4483,7 +4573,7 @@ export class ThreadsView extends ItemView {
         assistantBody: this.compressedView ? (content, message) => this.renderCompressedAssistantBody(content, message) : undefined,
       },
     });
-    this.keepTrailingCardsAtBottom();
+    if (!bulk.host) this.keepTrailingCardsAtBottom();
     await rendered.done;
     return msg.role === 'compact' || msg.role === 'notice' ? null : rendered.el;
   }

@@ -12123,3 +12123,7 @@ button.ct-agent-crumb:focus-visible {
   .ct-remote-limits-controls { gap: 8px; }
   .ct-remote-limits-controls button { flex: 1 1 auto; }
 }
+
+/* Main transcript window: the "Show earlier messages" row above the first drawn message. */
+.ct-messages-older { display: flex; justify-content: center; padding: 8px 0; }
+.ct-messages-older-btn { font-size: var(--font-ui-smaller); color: var(--text-muted); }

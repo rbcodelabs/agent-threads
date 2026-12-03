@@ -33,6 +33,7 @@ export class MessageContentMountManager {
   private readonly unsubscribe: () => void;
   private disposed = false;
   private observer: MutationObserver | undefined;
+  private observing = false;
   private readonly pendingDocuments = new Map<Element, () => void>();
   private visibilityObserver: IntersectionObserver | undefined;
   constructor(private readonly registry: MessageContentProviderRegistry | undefined, private readonly host: Omit<MessageContentActionHost, 'signal'>) {
@@ -51,12 +52,23 @@ export class MessageContentMountManager {
     if (typeof MutationObserver !== 'undefined') {
       this.observer = new MutationObserver(() => {
         for (const mount of this.mounts) if (!mount.card.isConnected) { mount.controller.abort(); this.mounts.delete(mount); this.pendingDocuments.delete(mount.card); this.visibilityObserver?.unobserve(mount.card); }
+        this.stopObservingWhenIdle();
       });
-      this.observer.observe(document.body, { childList: true, subtree: true });
     }
   }
-  reset(): void { for (const mount of this.mounts) mount.controller.abort(); this.mounts.clear(); this.pendingDocuments.clear(); this.visibilityObserver?.disconnect(); }
-  dispose(): void { this.disposed = true; this.reset(); this.unsubscribe(); this.observer?.disconnect(); }
+  /** A body-wide subtree observer taxes every DOM change in the app, so it only runs while a card is mounted. */
+  private startObserving(): void {
+    if (this.observing || this.disposed || !this.observer || typeof document === 'undefined') return;
+    this.observer.observe(document.body, { childList: true, subtree: true });
+    this.observing = true;
+  }
+  private stopObservingWhenIdle(): void {
+    if (!this.observing || this.mounts.size > 0) return;
+    this.observer?.disconnect();
+    this.observing = false;
+  }
+  reset(): void { for (const mount of this.mounts) mount.controller.abort(); this.mounts.clear(); this.pendingDocuments.clear(); this.visibilityObserver?.disconnect(); this.stopObservingWhenIdle(); }
+  dispose(): void { this.disposed = true; this.reset(); this.unsubscribe(); this.observer?.disconnect(); this.observing = false; }
 
   async hydrate(el: HTMLElement, markers: readonly MessageContentMarker[], context: MessageContentContext, options: { streaming?: boolean } = {}): Promise<void> {
     if (this.disposed || context.signal.aborted) return;
@@ -71,7 +83,7 @@ export class MessageContentMountManager {
       const parent = slot.parentElement;
       if (parent?.tagName === 'P' && parent.childNodes.length === 1) parent.replaceWith(card); else slot.replaceWith(card);
       const mount: Mount = { card, marker, context, streaming: !!options.streaming, controller: new AbortController() };
-      this.mounts.add(mount); tasks.push(this.render(mount));
+      this.mounts.add(mount); this.startObserving(); tasks.push(this.render(mount));
     }
     await Promise.all(tasks);
   }
