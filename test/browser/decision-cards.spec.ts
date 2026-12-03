@@ -345,4 +345,59 @@ test.describe('Orchestrator decision cards in Conversation View', () => {
       await expect(page.locator('.ct-decision-card')).not.toBeAttached();
     });
   }
+
+  test('renders clickable inline links in decision cards without horizontal overflow or toggling option radios', async ({ page }) => {
+    for (const vp of [
+      { name: 'desktop', width: 1280, height: 800, mobile: false },
+      { name: 'mobile', width: 390, height: 844, mobile: true },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(vp.mobile ? `${harnessUrl}?mobile=1` : harnessUrl);
+      await page.waitForSelector('.ct-title-row');
+      await page.waitForTimeout(200);
+
+      await page.evaluate(() => {
+        const manager = (window as any).__manager;
+        const view = (window as any).__view;
+        const activeId = view['activeThreadId'] as string;
+        const orch = manager.createThread('Portfolio Orchestrator', '/tmp');
+        manager.postDecision(activeId, orch.id, {
+          header: 'Review [[Docs/Release Plan|Release Plan]]',
+          question: 'Ship [PR #988](https://github.com/rbcodelabs/agent-threads/pull/988) coordinated with [[thread:worker-1|Worker One]]?',
+          options: [
+            {
+              label: 'Ship now',
+              description: 'Verify https://example.com/very/long/deployment/verification/path/that/must/wrap/cleanly',
+            },
+            { label: 'Hold', description: 'Wait for follow-up' },
+          ],
+        });
+      });
+
+      await page.waitForSelector('.ct-decision-card');
+      await page.locator('.ct-decision-card').scrollIntoViewIfNeeded();
+
+      const links = page.locator('.ct-decision-card a.ct-inline-link');
+      await expect(links).toHaveCount(4);
+      await expect(links.nth(0)).toHaveText('Release Plan');
+      await expect(links.nth(1)).toHaveText('PR #988');
+      await expect(links.nth(2)).toHaveText('Worker One');
+      await expect(links.nth(3)).toHaveText('https://example.com/very/long/deployment/verification/path/that/must/wrap/cleanly');
+
+      // Clicking the bare URL inside the first option description must not check the radio.
+      await links.nth(3).click();
+      await expect(page.locator('.ct-decision-card .ct-question-option').first().locator('input[type="radio"]')).not.toBeChecked();
+
+      const overflow = await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>('.ct-decision-card')!;
+        const messages = document.querySelector<HTMLElement>('.ct-messages')!;
+        return {
+          cardOverflow: card.scrollWidth - card.clientWidth,
+          messagesOverflow: messages.scrollWidth - messages.clientWidth,
+        };
+      });
+      expect(overflow.cardOverflow, `${vp.name} card overflow`).toBeLessThanOrEqual(0);
+      expect(overflow.messagesOverflow, `${vp.name} messages overflow`).toBeLessThanOrEqual(0);
+    }
+  });
 });
