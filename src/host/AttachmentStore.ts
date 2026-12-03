@@ -27,6 +27,13 @@ export interface AttachmentStore {
    * thumbnails (the gallery falls back to the full image).
    */
   writeThumbnail?(threadId: string, messageId: string, index: number, base64: string): Promise<string | null>;
+  /**
+   * Read a previously written file back as base64, or null when unreadable.
+   * Optional. A store that implements it declares that a path-backed image can
+   * be recovered later, which is what lets ThreadManager drop the in-memory
+   * bytes once the file is on disk. Stores without it keep bytes in memory.
+   */
+  readBase64?(path: string): Promise<string | null>;
   /** Remove a thread's whole attachment directory. Best effort, never throws. */
   removeThreadDir(threadId: string): Promise<void>;
 }

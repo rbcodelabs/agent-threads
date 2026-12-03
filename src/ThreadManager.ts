@@ -491,10 +491,47 @@ export class ThreadManager {
   }
 
   /**
+   * True when a thread's externalized images may have their decoded bytes
+   * dropped from memory: desktop store that can read files back, and not a
+   * private thread (private threads never externalize). Mobile and hosts with
+   * no store keep bytes, since they cannot resolve a desktop attachment path.
+   */
+  private canDropImageBytes(threadId: string): boolean {
+    if (!this.attachmentWriter.isDesktop() || !this.attachmentWriter.readBase64) return false;
+    return !this.threads.get(threadId)?.private;
+  }
+
+  /** Reads one externalized image back from disk as base64 (null when unavailable). */
+  loadImageBase64(path: string): Promise<string | null> {
+    return this.attachmentWriter.readBase64?.(path) ?? Promise.resolve(null);
+  }
+
+  /**
+   * Returns `msg` with `images[].base64` restored from disk for any path-backed
+   * image whose bytes were dropped from memory (relay/mobile needs inline
+   * bytes). The live message is never mutated; returns `msg` itself when
+   * nothing needs loading. An image that can't be read keeps no bytes.
+   */
+  async withImageBytes(msg: ChatMessage): Promise<ChatMessage> {
+    if (!msg.images?.some((img) => !img.base64 && img.path)) return msg;
+    const images = await Promise.all(
+      msg.images.map(async (img) => {
+        if (img.base64 || !img.path) return img;
+        const base64 = await this.loadImageBase64(img.path);
+        return base64 ? { ...img, base64 } : img;
+      }),
+    );
+    return { ...msg, images };
+  }
+
+  /**
    * Externalize a finalized message's images to vault attachment files, setting
-   * `path` on each ref once written (base64/data stays in the live object for
-   * render + relay). Fire-and-forget: writes run off the session hot path and
-   * the serialize step drops the base64 on the next save. No-op off desktop.
+   * `path` on each ref once written. When bytes can be recovered from the file
+   * (see `canDropImageBytes`) the in-memory base64/data is then dropped so the
+   * renderer heap stops holding it; render resolves the file URL and relay /
+   * retry read it back lazily. Fire-and-forget: writes run off the session hot
+   * path and the serialize step drops base64 from data.json either way. No-op
+   * off desktop.
    */
   private externalizeMessageImages(threadId: string, message: ChatMessage): void {
     if (!this.attachmentWriter.isDesktop()) return;
@@ -504,7 +541,9 @@ export class ThreadManager {
         void this.attachmentWriter
           .write(threadId, message.id, index, img.mediaType, img.base64)
           .then((p) => {
-            if (p) img.path = p;
+            if (!p) return;
+            img.path = p;
+            if (this.canDropImageBytes(threadId)) delete img.base64;
           });
       }
     });
@@ -513,15 +552,25 @@ export class ThreadManager {
         const data = img.data;
         void this.attachmentWriter
           .write(threadId, message.id, index, img.mediaType, data)
-          .then((p) => {
+          .then(async (p) => {
             if (!p) return;
             img.path = p;
             // Gallery thumbnail sidecar, after the full image is safely on disk.
-            return this.thumbnails
-              .ensure({ threadId, messageId: message.id, index, source: { mediaType: img.mediaType, base64: data } })
-              .then((tp) => {
-                if (tp) img.thumbPath = tp;
+            // Needs the bytes, so the drop waits for it; a failed thumbnail is
+            // regenerated lazily from the file (ensureImageThumbnail).
+            try {
+              const tp = await this.thumbnails.ensure({
+                threadId,
+                messageId: message.id,
+                index,
+                source: { mediaType: img.mediaType, base64: data },
               });
+              if (tp) img.thumbPath = tp;
+            } catch (err) {
+              debugLog('[ClaudeThreads] thumbnail generation failed:', String(err));
+            } finally {
+              if (this.canDropImageBytes(threadId)) delete img.data;
+            }
           });
       }
     });
@@ -578,6 +627,7 @@ export class ThreadManager {
       );
       if (p) {
         item.setPath(p);
+        if (this.canDropImageBytes(item.threadId)) item.clearBytes();
         count++;
       }
     }
@@ -2350,7 +2400,10 @@ export class ThreadManager {
       role: 'user',
       content: userText,
       timestamp: Date.now(),
-      images: images && images.length > 0 ? images : undefined,
+      // Copy the refs: externalization later sets `path` and drops bytes on the
+      // message's objects, but the session / queue / draft restore still send
+      // the originals and need their bytes.
+      images: images && images.length > 0 ? images.map((img) => ({ ...img })) : undefined,
     };
     thread.updatedAt = Date.now();
     if (!resendMsg) {

@@ -37,6 +37,15 @@ const POLICY_WATCH_MS = 15_000;
 /** Backoff sequence in ms, capped at 30s. */
 const BACKOFF = RECONNECT_BACKOFF_MS;
 
+/**
+ * Mobile renders images from inline base64 only, but the desktop drops those
+ * bytes from memory once they are on disk. Restore them (on a copy) before a
+ * frame goes out. Sync when nothing was dropped, so the common path is unchanged.
+ */
+function needsImageBytes(msg: ChatMessage): boolean {
+  return !!msg.images?.some((img) => !img.base64 && img.path);
+}
+
 function serializeThread(thread: Thread): SerializedThread {
   return {
     id: thread.id,
@@ -268,7 +277,7 @@ export class RelayClient {
       debugLog(`[RelayClient] Connected as ${this.mode}`);
 
       if (this.mode === 'desktop') {
-        this.sendSnapshot();
+        void this.sendSnapshot().catch((err) => console.warn('[RelayClient] snapshot failed:', err));
         this.subscribeToThreadManager();
       } else {
         this.setConnectionState('connected');
@@ -333,7 +342,7 @@ export class RelayClient {
         if (expiresAt !== null) {
           this.onPairingComplete?.();
         }
-        this.sendSnapshot();
+        void this.sendSnapshot().catch((err) => console.warn('[RelayClient] snapshot failed:', err));
         return;
       }
       this.handleRemoteCommand(msg as RemoteCommand);
@@ -443,9 +452,51 @@ export class RelayClient {
 
   // ── Private: Desktop snapshot and subscription ─────────────────────────
 
-  private sendSnapshot(): void {
+  /**
+   * Frames from the ThreadManager subscription go out in order. A frame whose
+   * message needs image bytes read back from disk is async, so every frame
+   * queued behind it waits on the same chain rather than overtaking it.
+   */
+  private frameChain: Promise<void> | null = null;
+
+  private enqueueFrame(build: () => void | Promise<void>, async = false): void {
+    if (!this.frameChain && !async) {
+      void build();
+      return;
+    }
+    const run = (this.frameChain ?? Promise.resolve()).then(build).catch((err) => {
+      console.warn('[RelayClient] frame build failed:', err);
+    });
+    const tail = run.then(() => {
+      if (this.frameChain === tail) this.frameChain = null;
+    });
+    this.frameChain = tail;
+  }
+
+  /** Frame builder for a message that may need its image bytes read back from disk. */
+  private sendMessageFrame(threadId: string, msg: ChatMessage): void {
+    if (!this.threadManager || !needsImageBytes(msg)) {
+      this.enqueueFrame(() => this.sendFrame({ type: 'message', threadId, message: serializeMessage(msg) }));
+      return;
+    }
+    const tm = this.threadManager;
+    this.enqueueFrame(async () => {
+      const full = await tm.withImageBytes(msg);
+      this.sendFrame({ type: 'message', threadId, message: serializeMessage(full) });
+    }, true);
+  }
+
+  private async sendSnapshot(): Promise<void> {
     if (!this.threadManager) return;
-    const threads = this.threadManager.getThreads().map(serializeThread);
+    const tm = this.threadManager;
+    const threads = (
+      await Promise.all(
+        tm.getThreads().map(async (thread) => {
+          if (!thread.messages.some(needsImageBytes)) return serializeThread(thread);
+          return serializeThread({ ...thread, messages: await Promise.all(thread.messages.map((m) => tm.withImageBytes(m))) });
+        }),
+      )
+    );
 
     // Diagnostic logging — visible in desktop DevTools console
     const totalMessages = threads.reduce((sum, t) => sum + t.messages.length, 0);
@@ -481,49 +532,47 @@ export class RelayClient {
           // Without this the user's own message never appears in the mobile chat —
           // only the assistant's final reply does (via the 'message' frame below).
           const lastMsg = thread?.messages.at(-1);
-          if (lastMsg?.role === 'user') {
-            this.sendFrame({ type: 'message', threadId, message: serializeMessage(lastMsg) });
-          }
-          this.sendFrame({ type: 'streaming_start', threadId });
+          if (lastMsg?.role === 'user') this.sendMessageFrame(threadId, lastMsg);
+          this.enqueueFrame(() => this.sendFrame({ type: 'streaming_start', threadId }));
           break;
         }
 
         case 'token':
-          this.sendFrame({ type: 'token', threadId, text: event.text });
+          this.enqueueFrame(() => this.sendFrame({ type: 'token', threadId, text: event.text }));
           break;
 
         case 'tool_use':
-          this.sendFrame({ type: 'tool_use', threadId, name: event.record.name, summary: event.record.summary });
+          this.enqueueFrame(() => this.sendFrame({ type: 'tool_use', threadId, name: event.record.name, summary: event.record.summary }));
           break;
 
         case 'message':
-          this.sendFrame({ type: 'message', threadId, message: serializeMessage(event.message) });
+          this.sendMessageFrame(threadId, event.message);
           break;
 
         case 'done':
-          this.sendFrame({ type: 'done', threadId });
+          this.enqueueFrame(() => this.sendFrame({ type: 'done', threadId }));
           break;
 
         case 'error':
-          this.sendFrame({ type: 'error', threadId, error: event.error.message });
+          this.enqueueFrame(() => this.sendFrame({ type: 'error', threadId, error: event.error.message }));
           break;
 
         case 'thread_created':
           if (thread) {
-            this.sendFrame({ type: 'thread_created', thread: serializeThread(thread) });
+            this.enqueueFrame(() => this.sendFrame({ type: 'thread_created', thread: serializeThread(thread) }));
           }
           break;
 
         case 'thread_deleted':
-          this.sendFrame({ type: 'thread_deleted', threadId });
+          this.enqueueFrame(() => this.sendFrame({ type: 'thread_deleted', threadId }));
           break;
 
         case 'thread_renamed':
-          this.sendFrame({ type: 'thread_renamed', threadId, title: event.title });
+          this.enqueueFrame(() => this.sendFrame({ type: 'thread_renamed', threadId, title: event.title }));
           break;
 
         case 'status':
-          this.sendFrame({ type: 'status', threadId, status: event.status });
+          this.enqueueFrame(() => this.sendFrame({ type: 'status', threadId, status: event.status }));
           break;
 
         case 'permission_request': {
@@ -536,13 +585,13 @@ export class RelayClient {
             this.permissionToolNames.delete(requestId);
             this.threadManager!.resolvePermission(threadId, allow);
           });
-          this.sendFrame({
+          this.enqueueFrame(() => this.sendFrame({
             type: 'permission_request',
             threadId,
             toolName: event.toolName,
             detail: event.detail,
             requestId,
-          });
+          }));
           break;
         }
 
@@ -550,7 +599,7 @@ export class RelayClient {
           // Emit to mobile so it can remove the permission card
           // We don't have a requestId here so we emit a generic resolved signal
           // keyed by threadId; mobile clears the first pending permission for the thread.
-          this.sendFrame({ type: 'permission_resolved', threadId, requestId: '' });
+          this.enqueueFrame(() => this.sendFrame({ type: 'permission_resolved', threadId, requestId: '' }));
           break;
 
         case 'question_ready': {
@@ -560,12 +609,12 @@ export class RelayClient {
           this.threadManager!.registerRemoteQuestionResolver(requestId, (answers) => {
             this.threadManager!.resolveQuestion(threadId, answers);
           });
-          this.sendFrame({
+          this.enqueueFrame(() => this.sendFrame({
             type: 'question_request',
             threadId,
             questions: event.questions,
             requestId,
-          });
+          }));
           break;
         }
 
@@ -575,7 +624,7 @@ export class RelayClient {
           if (event.questions === undefined) {
             // No requestId here (mirrors permission_resolved); mobile clears the
             // first pending question for the thread as a fallback.
-            this.sendFrame({ type: 'question_resolved', threadId, requestId: '' });
+            this.enqueueFrame(() => this.sendFrame({ type: 'question_resolved', threadId, requestId: '' }));
           }
           break;
 
@@ -584,11 +633,11 @@ export class RelayClient {
           break;
 
         case 'queued':
-          this.sendFrame({ type: 'queued', threadId, text: event.text, count: this.threadManager!.getQueuedCount(threadId) });
+          this.enqueueFrame(() => this.sendFrame({ type: 'queued', threadId, text: event.text, count: this.threadManager!.getQueuedCount(threadId) }));
           break;
 
         case 'dequeued':
-          this.sendFrame({ type: 'dequeued', threadId });
+          this.enqueueFrame(() => this.sendFrame({ type: 'dequeued', threadId }));
           break;
 
         // Events not forwarded to mobile (desktop-only)

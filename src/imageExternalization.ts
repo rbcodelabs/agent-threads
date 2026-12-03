@@ -195,6 +195,8 @@ export interface PendingImageExternalization {
   mediaType: string;
   base64: string;
   setPath: (path: string) => void;
+  /** Drops the in-memory bytes from the source ref. Only call once the file is written. */
+  clearBytes: () => void;
 }
 
 /**
@@ -218,6 +220,9 @@ export function collectPendingImageExternalizations(threads: Thread[]): PendingI
             setPath: (p) => {
               img.path = p;
             },
+            clearBytes: () => {
+              delete img.base64;
+            },
           });
         }
       });
@@ -231,6 +236,9 @@ export function collectPendingImageExternalizations(threads: Thread[]): PendingI
             base64: img.data,
             setPath: (p) => {
               img.path = p;
+            },
+            clearBytes: () => {
+              delete img.data;
             },
           });
         }

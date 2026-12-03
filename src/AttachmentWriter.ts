@@ -1,4 +1,4 @@
-import { App, FileSystemAdapter, TFile, base64ToArrayBuffer } from 'obsidian';
+import { App, FileSystemAdapter, TFile, arrayBufferToBase64, base64ToArrayBuffer } from 'obsidian';
 import { attachmentDirForThread, attachmentRoot, buildAttachmentPath, buildThumbPath } from './imageExternalization';
 import { debugLog } from './logger';
 import type { AttachmentStore } from './host/AttachmentStore';
@@ -176,6 +176,18 @@ export class AttachmentWriter implements AttachmentStore {
     base64: string,
   ): Promise<string | null> {
     return this.writeAt(buildThumbPath(this.getVaultFolder(), threadId, messageId, index), base64);
+  }
+
+  /** Read an attachment file back as base64 (desktop only). Never throws. */
+  async readBase64(path: string): Promise<string | null> {
+    const app = this.getApp();
+    if (!app || !(app.vault.adapter instanceof FileSystemAdapter)) return null;
+    try {
+      return arrayBufferToBase64(await app.vault.adapter.readBinary(path));
+    } catch (err) {
+      debugLog('[ClaudeThreads] attachment read failed:', path, String(err));
+      return null;
+    }
   }
 
   private async writeAt(rel: string, base64: string): Promise<string | null> {
