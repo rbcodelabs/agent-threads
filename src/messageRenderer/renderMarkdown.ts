@@ -8,6 +8,42 @@ import { hydrateRemoteImages } from '../remote/remoteImages';
 import { linkifyBridgePaths, linkifyUrls } from './links';
 import type { MessageRenderHost, MessageRenderOptions } from './types';
 
+interface TranscriptIndex { length: number; indexById: Map<string, number> }
+const transcriptIndexes = new WeakMap<object, TranscriptIndex>();
+
+/**
+ * The persisted assistant message with this id whose content is exactly `markdown`.
+ * Equivalent to `messages.find(id match && role === 'assistant' && content === markdown)`,
+ * but resolved through a per-array id index so rendering n rows is O(n), not O(n^2).
+ * The index is rebuilt whenever the array length changes (messages are appended or
+ * dropped), and every hit is re-verified against the live array.
+ */
+function findTranscriptAssistantMessage<T extends { id: string; role: string; content: string }>(
+  messages: T[] | undefined,
+  id: string,
+  markdown: string,
+): T | undefined {
+  if (!messages || messages.length === 0) return undefined;
+  let index = transcriptIndexes.get(messages);
+  if (!index || index.length !== messages.length) {
+    const indexById = new Map<string, number>();
+    // First occurrence wins, matching Array.prototype.find.
+    messages.forEach((message, i) => { if (!indexById.has(message.id)) indexById.set(message.id, i); });
+    index = { length: messages.length, indexById };
+    transcriptIndexes.set(messages, index);
+  }
+  const at = index.indexById.get(id);
+  const candidate = at === undefined ? undefined : messages[at];
+  if (candidate && candidate.id === id) {
+    if (candidate.role === 'assistant' && candidate.content === markdown) return candidate;
+    // Duplicate ids or a stale index: fall back to the exact scan.
+    return messages.find(m => m.id === id && m.role === 'assistant' && m.content === markdown);
+  }
+  // Index stale (an entry was replaced in place): rebuild lazily via the exact scan.
+  transcriptIndexes.delete(messages);
+  return messages.find(m => m.id === id && m.role === 'assistant' && m.content === markdown);
+}
+
 /**
  * Render assistant markdown into `el`. This is the single pipeline shared by
  * the main panel, the mobile view and the dock sheet; anything surface-specific goes through
@@ -24,7 +60,7 @@ export async function renderMarkdown(
   const threadId = host.threadId();
   const signal = host.signal;
   const transcriptMessage = options.messageId && threadId
-    ? host.getThread(threadId)?.messages.find(message => message.id === options.messageId && message.role === 'assistant' && message.content === markdown)
+    ? findTranscriptAssistantMessage(host.getThread(threadId)?.messages, options.messageId, markdown)
     : undefined;
   const inline = transcriptMessage || options.streaming || host.alwaysExtractMessageContent
     ? extractMessageContent(markdown, options)
