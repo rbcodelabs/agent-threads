@@ -33,13 +33,15 @@ function findTranscriptAssistantMessage<T extends { id: string; role: string; co
     transcriptIndexes.set(messages, index);
   }
   const at = index.indexById.get(id);
-  const candidate = at === undefined ? undefined : messages[at];
+  // Unknown id in an index built for this exact length: not in the transcript (e.g. a streaming row).
+  if (at === undefined) return undefined;
+  const candidate = messages[at];
   if (candidate && candidate.id === id) {
     if (candidate.role === 'assistant' && candidate.content === markdown) return candidate;
-    // Duplicate ids or a stale index: fall back to the exact scan.
+    // Duplicate ids: fall back to the exact scan.
     return messages.find(m => m.id === id && m.role === 'assistant' && m.content === markdown);
   }
-  // Index stale (an entry was replaced in place): rebuild lazily via the exact scan.
+  // An entry was replaced in place under an unchanged length: drop the index and use the exact scan.
   transcriptIndexes.delete(messages);
   return messages.find(m => m.id === id && m.role === 'assistant' && m.content === markdown);
 }
