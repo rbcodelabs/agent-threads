@@ -31,7 +31,8 @@ import { isSetAsGoalEligible } from './goalContext';
 import { isRetryEligible } from './retryMessage';
 import { buildComparePrUrl, gitDiffBarVisible, prButtonLabel, prUrlMatchesRepo } from './gitDiffUtils';
 import type { Thread, ChatMessage, ToolCallRecord, AskQuestion, ImageAttachment } from './types';
-import { renderQuestionFields, type QuestionDraft } from './QuestionForm';
+import { renderQuestionFields, type QuestionDraft, type InlineLinkHandlers } from './QuestionForm';
+import { isOsAbsoluteHref, resolveAbsoluteVaultHref } from './linkUtils';
 import { decisionToQuestion } from './decisions';
 import { approveProposedReply, discardProposedReply, takeProposedReplyForEdit } from './proposedReplyActions';
 import { sendRestoredQuestionAnswer } from './questionActions';
@@ -2912,7 +2913,7 @@ export class ThreadsView extends ItemView {
 
       const body = card.createDiv('ct-decision-card-body');
       const draftKey = `${threadId}:d:${decision.id}`;
-      const collect = renderQuestionFields(body, [decisionToQuestion(decision)], undefined, this.decisionDraftFor(draftKey));
+      const collect = renderQuestionFields(body, [decisionToQuestion(decision)], undefined, this.decisionDraftFor(draftKey), this.questionLinkHandlers(threadId));
 
       const actions = card.createDiv('ct-decision-card-actions');
       const submitBtn = actions.createEl('button', {
@@ -4851,6 +4852,32 @@ export class ThreadsView extends ItemView {
    * and renderPlanCard. Unlike the old modal, there is no "close" gesture — only
    * an explicit Submit button resolves the answers.
    */
+  private questionLinkHandlers(threadId?: string | null): InlineLinkHandlers {
+    const resolveSourcePath = (): string => {
+      const id = threadId ?? this.activeThreadId;
+      return id ? this.manager.getThread(id)?.noteFile ?? '' : '';
+    };
+    return {
+      openExternal: (url, forceExternal) => { void this.openLink(url, forceExternal); },
+      openVaultLink: (target) => {
+        const absolute = isOsAbsoluteHref(target);
+        const resolved = resolveAbsoluteVaultHref(target, (p) => !!this.app.vault.getAbstractFileByPath(p));
+        if (absolute && !resolved) {
+          this.confirmOpenOutsideVaultLink(target);
+          return;
+        }
+        const href = resolved ?? target;
+        const sourcePath = resolveSourcePath();
+        if (this.plugin.isConversationFirst()) {
+          void this.plugin.contextPanel.openLinkText(href, sourcePath);
+        } else {
+          void this.app.workspace.openLinkText(href, sourcePath, false);
+        }
+      },
+      openThread: (id) => { void this.plugin.openThreadInChatView(id); },
+    };
+  }
+
   private renderQuestionCard(
     questions: AskQuestion[],
     done: (answers: Record<string, string>) => void,
@@ -4865,7 +4892,7 @@ export class ThreadsView extends ItemView {
     header.createSpan({ cls: 'ct-question-card-label', text: `${source} needs your input` });
 
     const body = card.createDiv('ct-question-card-body');
-    const collect = renderQuestionFields(body, questions);
+    const collect = renderQuestionFields(body, questions, undefined, undefined, this.questionLinkHandlers());
 
     const actions = card.createDiv('ct-question-card-actions');
     const submitBtn = actions.createEl('button', { text: 'Submit', cls: 'ct-question-card-submit' });

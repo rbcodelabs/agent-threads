@@ -20,7 +20,8 @@ import { splitErrorMessage } from './dashboardUtils';
 import { outsideVaultLinkPath } from './OutsideVaultLinkModal';
 import { renderMarkdown as renderSharedMarkdown, type MessageRenderHost } from './messageRenderer';
 import { canAlwaysAllow, summarizePermissionDetail } from './permissionDetail';
-import { renderQuestionFields, MOBILE_QUESTION_CLASSES } from './QuestionForm';
+import { renderQuestionFields, MOBILE_QUESTION_CLASSES, type InlineLinkHandlers } from './QuestionForm';
+import { isOsAbsoluteHref, resolveAbsoluteVaultHref } from './linkUtils';
 import {
   VISUALIZE_SLOT_ATTR,
   VISUALIZE_SLOT_CLASS,
@@ -897,6 +898,30 @@ export class MobileView extends ItemView {
    * single-select, checkbox for multiSelect) plus an always-present "Other"
    * free-text option. Submit builds the answers map and sends resolve_question.
    */
+  private questionLinkHandlers(): InlineLinkHandlers {
+    return {
+      openExternal: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
+      openVaultLink: (target) => {
+        const absolute = isOsAbsoluteHref(target);
+        const resolved = resolveAbsoluteVaultHref(target, (p) => {
+          try { return !!this.app.vault.getAbstractFileByPath(p); } catch { return false; }
+        });
+        if (absolute && !resolved) return;
+        void this.app.workspace.openLinkText(resolved ?? target, '', false);
+      },
+      openThread: (threadId) => {
+        const target = this.store?.getThread(threadId);
+        if (!target) return;
+        this.showingList = false;
+        this.convTitleEl.textContent = target.title || 'Untitled';
+        this.showPanel('conversation');
+        this.threadAccessTimes.set(threadId, Date.now());
+        this.store!.setActiveThreadId(threadId);
+        this.relayClient?.sendCommand({ type: 'set_active_thread', threadId });
+      },
+    };
+  }
+
   private renderQuestionCard(pending: PendingQuestion): void {
     const card = this.messagesEl.createDiv('ct-mobile-question-card');
 
@@ -908,7 +933,7 @@ export class MobileView extends ItemView {
 
     const body = card.createDiv('ct-mobile-question-body');
 
-    const collect = renderQuestionFields(body, pending.questions, MOBILE_QUESTION_CLASSES);
+    const collect = renderQuestionFields(body, pending.questions, MOBILE_QUESTION_CLASSES, undefined, this.questionLinkHandlers());
 
     const actions = card.createDiv('ct-mobile-question-actions');
     const submitBtn = actions.createEl('button', {

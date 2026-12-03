@@ -4,7 +4,8 @@ import type ClaudeThreadsPlugin from './main';
 import type { ThreadManager, ThreadEvent } from './ThreadManager';
 import type { Thread, TaskItem } from './types';
 import { agentHarnessLabel } from './types';
-import { renderQuestionFields, type QuestionDraft } from './QuestionForm';
+import { renderQuestionFields, type QuestionDraft, type InlineLinkHandlers } from './QuestionForm';
+import { isOsAbsoluteHref, resolveAbsoluteVaultHref } from './linkUtils';
 import { approveProposedReply, discardProposedReply, takeProposedReplyForEdit } from './proposedReplyActions';
 import { answerPendingQuestions } from './questionActions';
 import { proposedReplyDeps, questionAnswerDeps } from './managerActionDeps';
@@ -1762,6 +1763,36 @@ export class KanbanView extends ItemView {
     inbox.toggleClass('ct-hidden', !hasQuestion && !thread.proposedReply && (thread.pendingDecisions?.length ?? 0) === 0);
   }
 
+  private questionLinkHandlers(): InlineLinkHandlers {
+    return {
+      openExternal: (url, forceExternal) => {
+        if (this.app?.vault) {
+          createDockMessageHostDeps(this.app, this.plugin, this.manager).openExternal?.(url, forceExternal);
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+      },
+      openVaultLink: (target) => {
+        const absolute = isOsAbsoluteHref(target);
+        const resolved = resolveAbsoluteVaultHref(target, (p) => !!this.app?.vault?.getAbstractFileByPath?.(p));
+        if (absolute && !resolved) {
+          if (this.app?.vault) {
+            createDockMessageHostDeps(this.app, this.plugin, this.manager).confirmOutsideVault?.(target);
+          }
+          return;
+        }
+        if (typeof this.app?.metadataCache?.getFirstLinkpathDest === 'function') {
+          openDockLink(this.dockLinkDeps(), resolved ?? target);
+        } else {
+          void this.app?.workspace?.openLinkText?.(resolved ?? target, '', 'tab');
+        }
+      },
+      openThread: (threadId) => {
+        void this.plugin.openThreadInChatView(threadId);
+      },
+    };
+  }
+
   /** Inline answer form for the thread's pending AskUserQuestion set. Answers are never echoed back into the card. */
   private renderQuestionBlock(block: HTMLElement, thread: Thread): void {
     const questions = thread.pendingQuestions;
@@ -1777,7 +1808,7 @@ export class KanbanView extends ItemView {
     const body = block.createDiv('ct-kanban-question-body');
     const draftKey = `${thread.id}:q`;
     body.dataset.draftKey = draftKey;
-    const collect = renderQuestionFields(body, questions, undefined, this.draftFor(draftKey));
+    const collect = renderQuestionFields(body, questions, undefined, this.draftFor(draftKey), this.questionLinkHandlers());
     const actions = block.createDiv('ct-kanban-inbox-actions');
     const submit = actions.createEl('button', { cls: 'ct-kanban-inbox-btn ct-kanban-inbox-primary', text: 'Submit', attr: { type: 'button' } });
     submit.addEventListener('click', () => {
@@ -1817,7 +1848,7 @@ export class KanbanView extends ItemView {
       const body = el.createDiv('ct-kanban-question-body');
       const draftKey = `${thread.id}:d:${decision.id}`;
       body.dataset.draftKey = draftKey;
-      const collect = renderQuestionFields(body, [decisionToQuestion(decision)], undefined, this.draftFor(draftKey));
+      const collect = renderQuestionFields(body, [decisionToQuestion(decision)], undefined, this.draftFor(draftKey), this.questionLinkHandlers());
       const actions = el.createDiv('ct-kanban-inbox-actions');
       const submit = actions.createEl('button', { cls: 'ct-kanban-inbox-btn ct-kanban-inbox-primary', text: 'Send answer', attr: { type: 'button' } });
       submit.addEventListener('click', async () => {

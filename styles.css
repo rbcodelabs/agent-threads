@@ -3015,6 +3015,20 @@
   color: var(--text-muted);
 }
 
+.ct-question a.ct-inline-link,
+.ct-mobile-question a.ct-inline-link {
+  color: var(--link-color, var(--text-accent, var(--interactive-accent)));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ct-question a.ct-inline-link:hover,
+.ct-mobile-question a.ct-inline-link:hover {
+  color: var(--link-color-hover, var(--text-accent-hover, var(--interactive-accent-hover)));
+}
+
 .ct-question-option-other {
   border-style: dashed;
 }
