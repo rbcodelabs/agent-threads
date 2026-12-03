@@ -60,7 +60,7 @@
     "@types/node": "^20.0.0",
     "@types/qrcode": "^1.5.5",
     "@types/ws": "^8.18.2",
-    "esbuild": "^0.28.0",
+    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "lucide-static": "1.39.0",
     "obsidian": "^1.7.2",
