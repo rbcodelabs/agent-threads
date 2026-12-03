@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { tool } from '@anthropic-ai/claude-agent-sdk/browser';
 import path from 'path';
+import { OUT_OF_SCOPE_MESSAGE } from '../coordinationScope';
 import { isValidOverviewPath } from '../projectOverview';
 import { parseManagerNotesTriage } from '../orchestratorCharter';
 import type { ProjectUpdatePatch, ThreadToolsOptions } from './threadTypes';
@@ -28,6 +29,24 @@ export interface ThreadToolsPort {
 
 export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef> {
   const { options } = port;
+  const assertThreadAccess = (targetThreadId: string, elevatedProjectId: string | undefined, op: 'read' | 'write') => {
+    if (options.authorizeThread && !options.authorizeThread(targetThreadId, elevatedProjectId, op)) {
+      throw new Error(options.explainAccessDenial?.(targetThreadId, elevatedProjectId) ?? OUT_OF_SCOPE_MESSAGE);
+    }
+  };
+  const assertProjectAccess = (projectId: string | undefined, elevatedProjectId: string | undefined, targetThreadId?: string, defaultMsg = OUT_OF_SCOPE_MESSAGE) => {
+    if (!options.authorizeProjectDestination) return;
+    const allowed = targetThreadId !== undefined
+      ? options.authorizeProjectDestination(projectId, elevatedProjectId, targetThreadId)
+      : options.authorizeProjectDestination(projectId, elevatedProjectId);
+    if (!allowed) {
+      const reason = options.explainProjectDenial?.(projectId, elevatedProjectId);
+      if (reason && reason !== OUT_OF_SCOPE_MESSAGE) {
+        throw new Error(defaultMsg === OUT_OF_SCOPE_MESSAGE ? reason : reason.replace(OUT_OF_SCOPE_MESSAGE, defaultMsg));
+      }
+      throw new Error(defaultMsg);
+    }
+  };
   const boundCreateThread = tool(
     'threads_create',
     [
@@ -115,9 +134,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.getThreadDetail) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Thread state not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'read')) {
-          throw new Error('Target is outside coordination scope.');
-        }
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'read');
         const detail = options.getThreadDetail(args.threadId);
         if (!detail) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: `Thread not found: ${args.threadId}` }) }], isError: true };
@@ -253,9 +270,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.updateProject) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'updateProject is not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeProjectDestination && !options.authorizeProjectDestination(args.projectId, args.elevatedProjectId)) {
-          throw new Error('Target is outside coordination scope.');
-        }
+        assertProjectAccess(args.projectId, args.elevatedProjectId);
         const hasName = args.name !== undefined;
         const hasDescription = args.description !== undefined;
         const hasCwdOverride = args.cwdOverride !== undefined;
@@ -313,8 +328,8 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.setThreadProject) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'setThreadProject is not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'write')) throw new Error('Target is outside coordination scope.');
-        if (options.authorizeProjectDestination && !options.authorizeProjectDestination(args.projectId ?? undefined, args.elevatedProjectId, args.threadId)) throw new Error('Destination Project is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'write');
+        assertProjectAccess(args.projectId ?? undefined, args.elevatedProjectId, args.threadId, 'Destination Project is outside coordination scope.');
         options.setThreadProject(args.threadId, args.projectId, args.alignCwd ?? false);
         return {
           content: [
@@ -345,7 +360,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.getThreadDetail) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Thread state not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'read')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'read');
         const detail = options.getThreadDetail(args.threadId);
         if (!detail) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: `Thread not found: ${args.threadId}` }) }], isError: true };
@@ -372,7 +387,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.openThread) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Thread navigation is not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'read')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'read');
         const detail = options.getThreadDetail?.(args.threadId);
         if (!detail) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: `Thread not found: ${args.threadId}` }) }], isError: true };
@@ -404,7 +419,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!threadId) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'No threadId provided and no current thread in context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(threadId, args.elevatedProjectId, 'read')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(threadId, args.elevatedProjectId, 'read');
         const result = await options.readThreadLog(threadId, { limit: args.limit, type: args.type });
         if (!result) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: `No raw log found for thread: ${threadId}. Raw logging may be disabled, or the thread has not produced any events yet.` }) }], isError: true };
@@ -430,7 +445,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.isThreadRunning) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Thread state not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'read')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'read');
         const timeoutMs = Math.min((args.timeoutSeconds ?? 120) * 1000, 600_000);
         const start = Date.now();
         const pollMs = 1_000;
@@ -472,7 +487,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (args.threadId === options.threadId) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Cannot send a message to the current thread.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'write')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'write');
         await options.sendMessageToThread(args.threadId, args.message);
         return { content: [{ type: 'text' as const, text: JSON.stringify({ success: true, threadId: args.threadId }) }] };
       } catch (err: unknown) {
@@ -501,7 +516,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.archiveThread) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Thread archiving not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'write')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'write');
         if (args.threadId === options.threadId) {
           if ((options.isOrchestratorThread?.(args.threadId) ?? args.threadId === options.getOrchestratorThreadId?.()) && !args.confirm) {
             return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'This is the Thread Orchestrator. Pass confirm: true to archive it anyway — doing so stops automatic thread review until "Open Thread Orchestrator" is run again.' }) }], isError: true };
@@ -583,7 +598,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (args.threadId === options.threadId) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Cannot set a proposed reply on the current thread.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'write')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'write');
         // One pending item per thread: an open decision already asks Rick this question. Enforced here
         // (agent callers only) so Rick's own UI actions and Approve & Send are unaffected. An answered or
         // cleared decision is removed from pendingDecisions, so it no longer blocks and the answer can be relayed.
@@ -613,7 +628,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         if (!options.clearThreadProposedReply) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'clearThreadProposedReply is not available in this context.' }) }], isError: true };
         }
-        if (options.authorizeThread && !options.authorizeThread(args.threadId, args.elevatedProjectId, 'write')) throw new Error('Target is outside coordination scope.');
+        assertThreadAccess(args.threadId, args.elevatedProjectId, 'write');
         options.clearThreadProposedReply(args.threadId);
         return { content: [{ type: 'text' as const, text: JSON.stringify({ success: true, threadId: args.threadId }) }] };
       } catch (err: unknown) {
@@ -654,8 +669,8 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         }
         const target = args.threadId ?? options.threadId;
         if (!target) throw new Error('No target thread.');
-        if (target !== options.threadId && options.authorizeThread && !options.authorizeThread(target, args.elevatedProjectId, 'write')) {
-          throw new Error('Target is outside coordination scope.');
+        if (target !== options.threadId) {
+          assertThreadAccess(target, args.elevatedProjectId, 'write');
         }
         const decisionId = options.postThreadDecision(target, {
           question: args.question,
@@ -689,8 +704,8 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         }
         const target = args.threadId ?? options.threadId;
         if (!target) throw new Error('No target thread.');
-        if (target !== options.threadId && options.authorizeThread && !options.authorizeThread(target, args.elevatedProjectId, 'write')) {
-          throw new Error('Target is outside coordination scope.');
+        if (target !== options.threadId) {
+          assertThreadAccess(target, args.elevatedProjectId, 'write');
         }
         const cleared = options.clearThreadDecision(target, args.decisionId);
         return { content: [{ type: 'text' as const, text: JSON.stringify({ success: true, threadId: target, cleared }) }] };

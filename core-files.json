@@ -50,6 +50,7 @@
     "src/browserSession.ts",
     "src/claudeAuthRecovery.ts",
     "src/claudeSettings.ts",
+    "src/coordinationScope.ts",
     "src/currentTimeContext.ts",
     "src/decisions.ts",
     "src/gateRunner.ts",
