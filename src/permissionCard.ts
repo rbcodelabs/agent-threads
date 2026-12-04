@@ -9,14 +9,14 @@
 import type { ThreadManager } from './ThreadManager';
 import { canAlwaysAllow, isHostExecPermission, summarizePermissionDetail } from './permissionDetail';
 import { recordAlwaysAllow, type AlwaysAllowSettings } from './remoteAlwaysAllow';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
+import { addHostExecPrefixForDaemon, hostExecAlwaysAllowOffer, hostExecPrefixScopeFor, type HostExecPrefixSettings } from './hostExecPrefix';
 
 export { summarizePermissionDetail };
 
 export interface PermissionButtonDeps {
   manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope'>;
   /** Read at click time, not build time: the settings object may be replaced after the buttons are built. */
-  getSettings(): AlwaysAllowSettings & { hostExecAlwaysAllowedPrefixes: string[] };
+  getSettings(): AlwaysAllowSettings & HostExecPrefixSettings & { remoteDaemons?: ReadonlyArray<{ id: string; managed?: string }> };
   saveSettings(): Promise<void>;
   /** hostExecState(managedPolicy.peek()).allowAlways, read when the buttons are built. */
   hostExecAllowAlways: boolean;
@@ -87,7 +87,9 @@ export function appendPermissionButtons(
     alwaysPrefix.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!begin()) return;
-      if (addHostExecPrefix(deps.getSettings(), hostExecPrefix)) await saveSettings();
+      const settings = deps.getSettings();
+      const scope = hostExecPrefixScopeFor(manager.getRemoteScope(threadId), settings.remoteDaemons);
+      if (addHostExecPrefixForDaemon(settings, scope, hostExecPrefix)) await saveSettings();
       resolve(true);
     });
   }

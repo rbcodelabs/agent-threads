@@ -13,7 +13,7 @@ import { MCP_GROUP, PLUGINS_GROUP } from './toolRouting';
 
 export interface HostToolGroupInfo { key: string; label: string; hint: string }
 
-/** The opt-in groups of `toolRouting.ts` `OPT_IN_GROUPS` that the user can switch on, in display order, with plain-language labels. `exec` is managed elsewhere. */
+/** The opt-in groups of `toolRouting.ts` `OPT_IN_GROUPS` that the user can switch on, in display order, with plain-language labels. */
 export const HOST_TOOL_GROUPS: readonly HostToolGroupInfo[] = Object.freeze([
   { key: 'vault', label: 'Notes in this vault', hint: 'Search and read your notes.' },
   { key: 'workspace', label: 'Open tabs and active file', hint: 'See which notes are open here.' },
@@ -21,6 +21,7 @@ export const HOST_TOOL_GROUPS: readonly HostToolGroupInfo[] = Object.freeze([
   { key: 'skills', label: 'Installed skills', hint: 'List the skills installed on this computer.' },
   { key: 'browser', label: 'In-app browser', hint: 'Look at pages in the in-app browser.' },
   { key: PLUGINS_GROUP, label: 'Tools from other plugins', hint: 'Tools that plugins such as Design add to your threads. Ones that change something still ask first. Only tools present when the thread starts.' },
+  { key: 'exec', label: 'Run commands on this computer (host_exec)', hint: 'Run a shell command on this computer. Every call shows an approval card (Allow once, Always allow a simple command prefix, or Deny) with a scrubbed environment; scheduled threads are always denied.' },
 ]);
 
 const GROUP_KEYS: ReadonlySet<string> = new Set(HOST_TOOL_GROUPS.map((g) => g.key));

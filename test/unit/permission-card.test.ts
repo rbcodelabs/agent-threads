@@ -9,14 +9,25 @@ import '../setup/obsidian-dom';
 import { vi, describe, it, expect } from 'vitest';
 import { appendPermissionButtons, summarizePermissionDetail } from '../../src/permissionCard';
 
-function setup(pending: { toolName: string; detail: string } | undefined, over: { remote?: { daemonId: string }; allowAlways?: boolean } = {}) {
+function setup(
+  pending: { toolName: string; detail: string } | undefined,
+  over: { remote?: { daemonId: string }; allowAlways?: boolean; remoteDaemons?: Array<{ id: string; managed?: string }> } = {},
+) {
   const order: string[] = [];
   const manager = {
     resolvePermission: vi.fn((_id: string, allow: boolean) => { order.push(`resolve:${allow}`); }),
     getRemoteScope: vi.fn(() => over.remote ?? null),
   };
-  const settings = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] } as {
-    alwaysAllowedTools: string[]; hostExecAlwaysAllowedPrefixes: string[]; remoteAlwaysAllowedTools?: Record<string, string[]>;
+  const settings = {
+    alwaysAllowedTools: [] as string[],
+    hostExecAlwaysAllowedPrefixes: [] as string[],
+    ...(over.remoteDaemons ? { remoteDaemons: over.remoteDaemons } : {}),
+  } as {
+    alwaysAllowedTools: string[];
+    hostExecAlwaysAllowedPrefixes: string[];
+    remoteAlwaysAllowedTools?: Record<string, string[]>;
+    remoteHostExecAlwaysAllowedPrefixes?: Record<string, string[]>;
+    remoteDaemons?: Array<{ id: string; managed?: string }>;
   };
   const saveSettings = vi.fn(async () => { order.push('save'); });
   const el = document.createElement('div');
@@ -67,6 +78,29 @@ describe('appendPermissionButtons', () => {
     await flush();
     expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
     expect(order).toEqual(['save', 'resolve:true']);
+  });
+
+  it('host_exec: remote daemon writes prefix to its own bucket; managed local daemon writes to local list', async () => {
+    const detail = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'npm test' })}`;
+    const remoteDaemons = [{ id: 'this-mac-container', managed: 'local-container' }, { id: 'homelab' }];
+
+    const r = setup(
+      { toolName: 'mcp__claude_threads__host_exec', detail },
+      { remote: { daemonId: 'homelab' }, remoteDaemons },
+    );
+    r.btns[2].click();
+    await flush();
+    expect(r.settings.remoteHostExecAlwaysAllowedPrefixes).toEqual({ homelab: ['npm test'] });
+    expect(r.settings.hostExecAlwaysAllowedPrefixes).toEqual([]);
+
+    const l = setup(
+      { toolName: 'mcp__claude_threads__host_exec', detail },
+      { remote: { daemonId: 'this-mac-container' }, remoteDaemons },
+    );
+    l.btns[2].click();
+    await flush();
+    expect(l.settings.hostExecAlwaysAllowedPrefixes).toEqual(['npm test']);
+    expect(l.settings.remoteHostExecAlwaysAllowedPrefixes).toBeUndefined();
   });
 
   it('hostExecAllowAlways=false withholds the prefix offer', () => {

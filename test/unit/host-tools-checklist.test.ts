@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  customRoutes, hostToolsSettingsFrom, isGroupOn, isServerOn, proxiedServerNames, removeRoute, setGroupAvailable,
-  setHostToolsEnabled, setMcpSent, setServerAvailable,
+  HOST_TOOL_GROUPS, customRoutes, hostToolsSettingsFrom, isGroupOn, isServerOn, proxiedServerNames, removeRoute,
+  setGroupAvailable, setHostToolsEnabled, setMcpSent, setServerAvailable,
 } from '../../src/hostToolsChecklist';
 import type { RemoteHostToolsSettings } from '../../src/types';
 
@@ -70,6 +70,15 @@ describe('groups, custom rows and the allowlist', () => {
   });
   it('a proxied server is not custom', () => {
     expect(customRoutes({ enabled: true, routes: { s: 'host' } }, ['s'])).toEqual([]);
+  });
+  it('exec group is in HOST_TOOL_GROUPS, off by default for remote daemons, toggles cleanly, and is not custom', () => {
+    expect(HOST_TOOL_GROUPS.some((g) => g.key === 'exec')).toBe(true);
+    expect(isGroupOn(undefined, 'exec', false)).toBe(false);
+    const on = setGroupAvailable(undefined, 'exec', true);
+    expect(on).toEqual({ enabled: true, routes: { exec: 'host' } });
+    expect(isGroupOn(on, 'exec', false)).toBe(true);
+    expect(customRoutes(on, [])).toEqual([]);
+    expect(setGroupAvailable(on, 'exec', false)).toBeUndefined();
   });
   it('allowlist toggles add and remove names', () => {
     const a = setMcpSent(undefined, 'docs', true);

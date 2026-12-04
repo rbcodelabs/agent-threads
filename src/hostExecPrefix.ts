@@ -145,9 +145,8 @@ export function hostExecAlwaysAllowPrefixFromDetail(detail: string): string | nu
 }
 
 /**
- * Prefix to offer as "Always allow" on a pending permission card, or null. Only host_exec cards: the tool exists
- * only for the managed local daemon, whose threads are `remote` threads, so no thread-kind check is made here;
- * the standing approval itself is applied (and re-checked) only where that daemon's tool group is built (main.ts).
+ * Prefix to offer as "Always allow" on a pending permission card, or null. Only host_exec cards: the standing
+ * approval itself is applied (and re-checked) per daemon where that daemon's tool group is built (main.ts).
  */
 export function hostExecAlwaysAllowOffer(
   pending: { toolName: string; detail: string } | null | undefined,
@@ -158,11 +157,107 @@ export function hostExecAlwaysAllowOffer(
   return hostExecAlwaysAllowPrefixFromDetail(pending.detail);
 }
 
+export interface HostExecPrefixSettings {
+  hostExecAlwaysAllowedPrefixes: string[];
+  /** daemonId -> command prefixes always allowed on `host_exec` cards for non-local remote daemons. */
+  remoteHostExecAlwaysAllowedPrefixes?: Record<string, string[]>;
+}
+
+export interface HostExecPrefixScope {
+  daemonId: string;
+  /** True for the managed local container daemon (uses `hostExecAlwaysAllowedPrefixes`). */
+  isManagedLocal?: boolean;
+}
+
+/**
+ * Resolves the prefix-bucket scope for a thread's remote scope (`manager.getRemoteScope(threadId)`).
+ * Managed local container daemons (`managed === 'local-container'`) use the local bucket;
+ * every other remote daemon gets its own isolated bucket keyed by `daemonId`.
+ */
+export function hostExecPrefixScopeFor(
+  remote: { daemonId: string } | null | undefined,
+  remoteDaemons?: ReadonlyArray<{ id: string; managed?: string }>,
+): HostExecPrefixScope | null {
+  if (!remote) return null;
+  const daemon = remoteDaemons?.find((d) => d.id === remote.daemonId);
+  return { daemonId: remote.daemonId, isManagedLocal: daemon?.managed === 'local-container' };
+}
+
+/** Clean persisted per-daemon `host_exec` prefix map: keep only usable, deduplicated prefixes. */
+export function normalizeRemoteHostExecPrefixes(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [daemonId, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (daemonId === '__proto__' || !Array.isArray(list)) continue;
+    const prefixes: string[] = [];
+    for (const p of list) {
+      if (typeof p === 'string' && isUsablePrefix(p) && !prefixes.includes(p)) prefixes.push(p);
+    }
+    if (prefixes.length > 0) out[daemonId] = prefixes;
+  }
+  return out;
+}
+
+function remoteDaemonPrefixes(settings: HostExecPrefixSettings, daemonId: string): string[] {
+  const map = settings.remoteHostExecAlwaysAllowedPrefixes;
+  if (!map || !Object.prototype.hasOwnProperty.call(map, daemonId)) return [];
+  return map[daemonId];
+}
+
+function isRemoteBucket(scope: HostExecPrefixScope | null | undefined): scope is HostExecPrefixScope {
+  return !!scope && !scope.isManagedLocal;
+}
+
+/** Returns the active prefix list for a daemon (remote bucket for non-local remote daemons; local list otherwise). */
+export function hostExecPrefixesForDaemon(
+  settings: HostExecPrefixSettings,
+  scope: HostExecPrefixScope | null | undefined,
+): readonly string[] {
+  if (isRemoteBucket(scope)) return remoteDaemonPrefixes(settings, scope.daemonId);
+  return Array.isArray(settings.hostExecAlwaysAllowedPrefixes) ? settings.hostExecAlwaysAllowedPrefixes : [];
+}
+
 /** Adds `prefix` (once) to the settings list. Returns true when it was added. */
 export function addHostExecPrefix(settings: { hostExecAlwaysAllowedPrefixes: string[] }, prefix: string): boolean {
   if (!isUsablePrefix(prefix)) return false;
   if (!Array.isArray(settings.hostExecAlwaysAllowedPrefixes)) settings.hostExecAlwaysAllowedPrefixes = [];
   if (settings.hostExecAlwaysAllowedPrefixes.includes(prefix)) return false;
   settings.hostExecAlwaysAllowedPrefixes.push(prefix);
+  return true;
+}
+
+/** Adds `prefix` (once) to the appropriate daemon bucket. Returns true when it was added. */
+export function addHostExecPrefixForDaemon(
+  settings: HostExecPrefixSettings,
+  scope: HostExecPrefixScope | null | undefined,
+  prefix: string,
+): boolean {
+  if (!isUsablePrefix(prefix)) return false;
+  if (!isRemoteBucket(scope)) return addHostExecPrefix(settings, prefix);
+  if (scope.daemonId === '__proto__') return false;
+  const current = remoteDaemonPrefixes(settings, scope.daemonId);
+  if (current.includes(prefix)) return false;
+  const map = (settings.remoteHostExecAlwaysAllowedPrefixes ??= {});
+  map[scope.daemonId] = [...current, prefix];
+  return true;
+}
+
+/** Removes `prefix` from the appropriate daemon bucket, dropping empty remote entries. Returns true when removed. */
+export function removeHostExecPrefixForDaemon(
+  settings: HostExecPrefixSettings,
+  scope: HostExecPrefixScope | null | undefined,
+  prefix: string,
+): boolean {
+  if (!isRemoteBucket(scope)) {
+    const current = Array.isArray(settings.hostExecAlwaysAllowedPrefixes) ? settings.hostExecAlwaysAllowedPrefixes : [];
+    if (!current.includes(prefix)) return false;
+    settings.hostExecAlwaysAllowedPrefixes = current.filter((p) => p !== prefix);
+    return true;
+  }
+  const current = remoteDaemonPrefixes(settings, scope.daemonId);
+  if (!current.includes(prefix)) return false;
+  const next = current.filter((p) => p !== prefix);
+  if (next.length === 0) delete settings.remoteHostExecAlwaysAllowedPrefixes![scope.daemonId];
+  else settings.remoteHostExecAlwaysAllowedPrefixes![scope.daemonId] = next;
   return true;
 }

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   addHostExecPrefix,
+  addHostExecPrefixForDaemon,
   deriveHostExecPrefix,
   hostExecAlwaysAllowOffer,
   hostExecAlwaysAllowPrefixFromDetail,
+  hostExecPrefixesForDaemon,
+  hostExecPrefixScopeFor,
   matchesHostExecPrefix,
+  normalizeRemoteHostExecPrefixes,
+  removeHostExecPrefixForDaemon,
   tokenizeSimpleCommand,
+  type HostExecPrefixSettings,
 } from '../../src/hostExecPrefix';
 import { APPROVAL_DETAIL_LIMIT, describeCallForApproval } from '../../src/remote/hostToolExecutor';
 import { DEFAULT_SETTINGS } from '../../src/types';
@@ -132,6 +138,7 @@ describe('card offer', () => {
 describe('settings and generic always-allow stay separate', () => {
   it('defaults to no prefixes', () => {
     expect(DEFAULT_SETTINGS.hostExecAlwaysAllowedPrefixes).toEqual([]);
+    expect(DEFAULT_SETTINGS.remoteHostExecAlwaysAllowedPrefixes).toEqual({});
   });
   it('host_exec is still never generically always-allowable', () => {
     expect(canAlwaysAllow('host_exec')).toBe(false);
@@ -141,5 +148,86 @@ describe('settings and generic always-allow stay separate', () => {
     expect(isHostExecPermission('mcp__claude_threads__host_exec')).toBe(true);
     expect(canAlwaysAllow('mcp__claude_threads__host_exec')).toBe(false);
     expect(isPermissionPreApproved('mcp__claude_threads__host_exec', ['mcp__claude_threads__host_exec'])).toBe(false);
+  });
+});
+
+describe('per-daemon prefix isolation', () => {
+  it('resolves scope: null for local, isManagedLocal for local-container, remote otherwise', () => {
+    const daemons = [
+      { id: 'this-mac-container', managed: 'local-container' },
+      { id: 'homelab' },
+    ];
+    expect(hostExecPrefixScopeFor(null, daemons)).toBeNull();
+    expect(hostExecPrefixScopeFor(undefined, daemons)).toBeNull();
+    expect(hostExecPrefixScopeFor({ daemonId: 'this-mac-container' }, daemons)).toEqual({
+      daemonId: 'this-mac-container',
+      isManagedLocal: true,
+    });
+    expect(hostExecPrefixScopeFor({ daemonId: 'homelab' }, daemons)).toEqual({
+      daemonId: 'homelab',
+      isManagedLocal: false,
+    });
+    expect(hostExecPrefixScopeFor({ daemonId: 'unknown' }, daemons)).toEqual({
+      daemonId: 'unknown',
+      isManagedLocal: false,
+    });
+  });
+
+  it('isolates local daemon, daemon A, and daemon B prefixes', () => {
+    const settings: HostExecPrefixSettings = {
+      hostExecAlwaysAllowedPrefixes: ['git status'],
+      remoteHostExecAlwaysAllowedPrefixes: { a: ['npm test'], b: ['cargo build'] },
+    };
+    const localScope = { daemonId: 'this-mac-container', isManagedLocal: true };
+    const scopeA = { daemonId: 'a', isManagedLocal: false };
+    const scopeB = { daemonId: 'b', isManagedLocal: false };
+    const scopeC = { daemonId: 'c', isManagedLocal: false };
+
+    expect(hostExecPrefixesForDaemon(settings, null)).toEqual(['git status']);
+    expect(hostExecPrefixesForDaemon(settings, localScope)).toEqual(['git status']);
+    expect(hostExecPrefixesForDaemon(settings, scopeA)).toEqual(['npm test']);
+    expect(hostExecPrefixesForDaemon(settings, scopeB)).toEqual(['cargo build']);
+    expect(hostExecPrefixesForDaemon(settings, scopeC)).toEqual([]);
+
+    // Remote daemons never inherit local standing approvals
+    expect(matchesHostExecPrefix('git status', hostExecPrefixesForDaemon(settings, scopeA))).toBe(false);
+    expect(matchesHostExecPrefix('npm test', hostExecPrefixesForDaemon(settings, scopeB))).toBe(false);
+    expect(matchesHostExecPrefix('npm test', hostExecPrefixesForDaemon(settings, localScope))).toBe(false);
+  });
+
+  it('adds and removes prefixes in the right bucket and drops empty remote entries', () => {
+    const settings: HostExecPrefixSettings = { hostExecAlwaysAllowedPrefixes: [] };
+    const localScope = { daemonId: 'this-mac-container', isManagedLocal: true };
+    const remoteA = { daemonId: 'a', isManagedLocal: false };
+
+    expect(addHostExecPrefixForDaemon(settings, localScope, 'git status')).toBe(true);
+    expect(addHostExecPrefixForDaemon(settings, localScope, 'git status')).toBe(false);
+    expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
+    expect(settings.remoteHostExecAlwaysAllowedPrefixes).toBeUndefined();
+
+    expect(addHostExecPrefixForDaemon(settings, remoteA, 'npm test')).toBe(true);
+    expect(addHostExecPrefixForDaemon(settings, remoteA, 'npm test')).toBe(false);
+    expect(addHostExecPrefixForDaemon(settings, remoteA, 'bash')).toBe(false);
+    expect(addHostExecPrefixForDaemon(settings, { daemonId: '__proto__' }, 'ls')).toBe(false);
+    expect(settings.remoteHostExecAlwaysAllowedPrefixes).toEqual({ a: ['npm test'] });
+
+    expect(removeHostExecPrefixForDaemon(settings, remoteA, 'missing')).toBe(false);
+    expect(removeHostExecPrefixForDaemon(settings, remoteA, 'npm test')).toBe(true);
+    expect(settings.remoteHostExecAlwaysAllowedPrefixes).toEqual({});
+
+    expect(removeHostExecPrefixForDaemon(settings, localScope, 'git status')).toBe(true);
+    expect(settings.hostExecAlwaysAllowedPrefixes).toEqual([]);
+  });
+
+  it('normalizes persisted remote prefix maps, stripping bad entries and guarding __proto__', () => {
+    expect(normalizeRemoteHostExecPrefixes(undefined)).toEqual({});
+    expect(normalizeRemoteHostExecPrefixes(null)).toEqual({});
+    expect(normalizeRemoteHostExecPrefixes('bad')).toEqual({});
+    expect(normalizeRemoteHostExecPrefixes(['ls'])).toEqual({});
+
+    const raw = JSON.parse('{"__proto__":["ls"],"a":["git status","git status","bash","ls; rm",42,""],"empty":["bash"],"b":["npm test"]}');
+    const out = normalizeRemoteHostExecPrefixes(raw);
+    expect(out).toEqual({ a: ['git status'], b: ['npm test'] });
+    expect(Object.prototype.hasOwnProperty.call(out, '__proto__')).toBe(false);
   });
 });

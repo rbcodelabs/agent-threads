@@ -62,7 +62,12 @@ function setup(opts: { specs?: Spec[]; mode?: 'pill' | 'orb'; permissionCard?: b
     resolvePermission: vi.fn((id: string) => { perms.delete(id); emit(id, 'permission_resolved'); }),
     subscribe: vi.fn((l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; }),
   };
-  const settings = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] };
+  const settings: {
+    alwaysAllowedTools: string[];
+    hostExecAlwaysAllowedPrefixes: string[];
+    remoteAlwaysAllowedTools?: Record<string, string[]>;
+    remoteHostExecAlwaysAllowedPrefixes?: Record<string, string[]>;
+  } = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] };
   const saveSettings = vi.fn(opts.saveSettings ?? (async () => {}));
   const deps: OrchestratorDockDeps = {
     manager: manager as never,
@@ -450,6 +455,18 @@ describe('stale-click safety (a click resolves only the request that was on scre
     await flush();
     expect(t.manager.resolvePermission).not.toHaveBeenCalled();
     expect(t.settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
+  });
+
+  it('Always `prefix` on a remote daemon thread writes to that daemon\'s bucket, not the local list', async () => {
+    const t = setup({
+      remote: true,
+      specs: [{ id: 'h', title: 'Remote job', kind: 'permission', tool: 'mcp__claude_threads__host_exec', detail: HOST_EXEC_DETAIL }],
+    });
+    t.btn('h', /^Always `git status`/)!.click();
+    await flush();
+    expect(t.settings.remoteHostExecAlwaysAllowedPrefixes).toEqual({ d1: ['git status'] });
+    expect(t.settings.hostExecAlwaysAllowedPrefixes).toEqual([]);
+    expect(t.manager.resolvePermission).toHaveBeenCalledWith('h', true);
   });
 
   it('double Allow with an identical queued B resolves exactly once (the first click disables the card)', async () => {

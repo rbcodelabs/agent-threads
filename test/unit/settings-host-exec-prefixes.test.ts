@@ -5,7 +5,7 @@ import { App } from 'obsidian';
 import { ClaudeThreadsSettingTab } from '../../src/SettingsTab';
 import type ClaudeThreadsPlugin from '../../src/main';
 
-interface Row { name: string; remove?: () => Promise<void> }
+interface Row { name: string; desc?: string; remove?: () => Promise<void> }
 const rows: Row[] = [];
 
 vi.mock('obsidian', async importOriginal => {
@@ -14,7 +14,7 @@ vi.mock('obsidian', async importOriginal => {
     private row: Row = { name: '' };
     constructor() { rows.push(this.row); }
     setName(name: string) { this.row.name = name; return this; }
-    setDesc() { return this; }
+    setDesc(desc: string) { this.row.desc = desc; return this; }
     setHeading() { return this; }
     setClass() { return this; }
     setTooltip() { return this; }
@@ -42,10 +42,20 @@ vi.mock('obsidian', async importOriginal => {
   return { ...actual, Setting: DomSetting };
 });
 
-function render(prefixes: string[]) {
+function render(
+  prefixes: string[],
+  remotePrefixes?: Record<string, string[]>,
+  remoteDaemons?: Array<{ id: string; name: string; managed?: string }>,
+) {
   rows.length = 0;
   const saveSettings = vi.fn(async () => {});
-  const settings = { disallowedTools: [], alwaysAllowedTools: [], hostExecAlwaysAllowedPrefixes: prefixes };
+  const settings = {
+    disallowedTools: [],
+    alwaysAllowedTools: [],
+    hostExecAlwaysAllowedPrefixes: prefixes,
+    ...(remotePrefixes ? { remoteHostExecAlwaysAllowedPrefixes: remotePrefixes } : {}),
+    ...(remoteDaemons ? { remoteDaemons } : {}),
+  };
   const plugin = { app: new App(), settings, saveSettings } as unknown as ClaudeThreadsPlugin;
   const tab = new ClaudeThreadsSettingTab(new App(), plugin);
   const el = document.createElement('div');
@@ -66,6 +76,22 @@ describe('Always-allowed host commands settings', () => {
     expect(rows.some(r => r.name === 'git status')).toBe(true);
     await row!.remove!();
     expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
+    expect(saveSettings).toHaveBeenCalledOnce();
+  });
+
+  it('renders both local and per-daemon remote prefixes with daemon labels and revokes independently', async () => {
+    const { settings, saveSettings } = render(
+      ['git status'],
+      { homelab: ['npm test'], removed: ['ls'] },
+      [{ id: 'this-mac-container', name: 'This Mac (container)', managed: 'local-container' }, { id: 'homelab', name: 'Homelab Box' }],
+    );
+    expect(rows.find(r => r.name === 'git status')?.desc).toBe('This Mac (container)');
+    expect(rows.find(r => r.name === 'npm test')?.desc).toBe('Homelab Box');
+    expect(rows.find(r => r.name === 'ls')?.desc).toBe('removed (daemon no longer configured)');
+
+    await rows.find(r => r.name === 'npm test')!.remove!();
+    expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
+    expect(settings.remoteHostExecAlwaysAllowedPrefixes).toEqual({ removed: ['ls'] });
     expect(saveSettings).toHaveBeenCalledOnce();
   });
 });
