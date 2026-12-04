@@ -5,7 +5,7 @@ import type { Thread } from './types';
 import { formatToolName } from './ClaudeSession';
 import { canAlwaysAllow, summarizePermissionDetail, isHostExecPermission } from './permissionDetail';
 import { recordAlwaysAllow } from './remoteAlwaysAllow';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
+import { addHostExecPrefixForDaemon, hostExecAlwaysAllowOffer, hostExecPrefixScopeFor } from './hostExecPrefix';
 import { hostExecState } from './managedPolicy';
 import { relativeTime, buildCwdLabel, isAwsSsoError, formatWakeupCountdown } from './dashboardUtils';
 import { renderAwsReauthButton } from './awsReauthButton';
@@ -726,7 +726,8 @@ export class AgentDashboard extends ItemView {
           const alwaysPrefix = btns.createEl('button', { text: `Always allow \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' });
           alwaysPrefix.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (addHostExecPrefix(this.plugin.settings, hostExecPrefix)) await this.plugin.saveSettings();
+            const scope = hostExecPrefixScopeFor(this.manager.getRemoteScope(thread.id), this.plugin.settings.remoteDaemons);
+            if (addHostExecPrefixForDaemon(this.plugin.settings, scope, hostExecPrefix)) await this.plugin.saveSettings();
             this.manager.resolvePermission(thread.id, true);
           });
         }

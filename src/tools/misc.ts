@@ -111,16 +111,16 @@ export function createMiscTools(port: MiscToolsPort): Record<string, ToolDef> {
   const boundHostExec = options.hostExec ? tool(
     'host_exec',
     [
-      'Runs ONE shell command on the real host machine (the user\'s Mac, outside the local daemon container this session runs in), only after the user explicitly approves it.',
+      'Runs ONE shell command on the user\'s host computer (outside the local daemon container or remote daemon this session runs on), only after the user explicitly approves it.',
       'Every call shows the user the exact command, working directory and your reason, and they choose Allow once, Always allow a simple command prefix, or Deny; this prompt cannot be skipped by any permission mode. Commands with shell syntax (chaining, pipes, redirects, quotes, substitutions) are always prompted for.',
-      'Use only when the task truly needs the host (host-only tools, files outside the mounted workspaces); prefer commands in your own container for everything else.',
-      'The working directory defaults to the user\'s vault folder on the Mac; a path under the vault mount in this container is mapped to the same folder on the Mac.',
+      'Use only when the task truly needs the user\'s host computer (host-only tools, local files not on the daemon); prefer commands on the daemon itself for everything else.',
+      'The working directory defaults to the mapped vault folder on the host (if configured) or the host vault root.',
       'Scheduled or non-interactive threads cannot prompt, so the call is denied.',
       'Runs via /bin/sh -c with a minimal environment (no credentials or API tokens). Returns exit code, stdout and stderr; a non-zero exit is a normal result. Long output is truncated with an explicit marker.',
     ].join(' '),
     {
       command: z.string().min(1).describe('Shell command to run on the host via /bin/sh -c.'),
-      cwd: z.string().optional().describe('Absolute host directory to run in. Defaults to the thread\'s working directory on the host. Must already exist.'),
+      cwd: z.string().optional().describe('Absolute host directory to run in. Defaults to the mapped vault folder or the host vault root. Must already exist.'),
       reason: z.string().min(1).describe('Why this must run on the host. Shown to the user in the approval prompt.'),
       timeoutSeconds: z.number().optional().describe('Deadline in seconds (SIGTERM, then SIGKILL after a short grace). Defaults to 300, capped at 3600.'),
     },

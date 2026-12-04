@@ -40,6 +40,7 @@ import {
   HOST_TOOL_GROUPS, customRoutes, describeCustomRoute, hostToolsSettingsFrom, isGroupOn, isServerOn, proxiedServerNames,
   removeRoute, setGroupAvailable, setHostToolsEnabled, setMcpSent, setServerAvailable,
 } from './hostToolsChecklist';
+import { removeHostExecPrefixForDaemon } from './hostExecPrefix';
 export { hostToolsSettingsFrom };
 import { DESCRIBE_REMOVE } from './localDaemon/view';
 import { serializeKey } from './stt';
@@ -600,6 +601,8 @@ export class RemoteDaemonModal extends Modal {
       ownServers?(): string[];
       /** Names (never values) of the secrets that could be sent to a daemon right now. */
       pushableSecrets?(): PushableSecretSources;
+      /** Managed policy `hostExec.enabled`: when false, the `exec` checkbox is disabled with a policy note. */
+      hostExecEnabled?: boolean;
     },
   ) {
     super(app);
@@ -832,23 +835,35 @@ export class RemoteDaemonModal extends Modal {
       const enabled = hostTools?.enabled === true;
       const change = (next: RemoteHostToolsSettings | undefined): void => { hostTools = next; drawHostTools(); };
       new Setting(toolsEl).setName('Tools on this computer')
-        .setDesc('Off by default. On: threads on this daemon can use the items ticked below on this computer, while this app is connected, and each tool that changes anything still asks you here first. Off: they keep only the daemon machine\'s own tools. Anything that writes, runs commands, schedules, installs or reads secrets is never offered.')
+        .setDesc('Off by default. On: threads on this daemon can use the items ticked below on this computer, while this app is connected, and each tool that changes anything still asks you here first. Off: they keep only the daemon machine\'s own tools. Running commands (host_exec) is off by default and always asks before running; other tools that write, schedule, install or read secrets are never offered.')
         .addToggle((t) => t.setValue(enabled).onChange((v) => change(setHostToolsEnabled(hostTools, v))));
       const list = toolsEl.createDiv({ cls: 'ct-host-tools-list', attr: { role: 'group', 'aria-label': 'Tools this daemon may use on this computer' } });
       if (!enabled) list.createDiv({ cls: 'setting-item-description', text: 'Turn on "Tools on this computer" to choose what this daemon can use.' });
-      const item = (name: string, hint: string, checked: boolean, onToggle: (v: boolean) => void): void => {
+      const item = (
+        name: string,
+        hint: string,
+        checked: boolean,
+        onToggle: (v: boolean) => void,
+        opts?: { disabled?: boolean; note?: string },
+      ): void => {
         const row = list.createDiv({ cls: 'ct-host-tools-item' });
-        const label = row.createEl('label', { cls: `ct-mcp-runson-toggle${enabled ? '' : ' is-disabled'}` });
+        const isDisabled = !enabled || opts?.disabled === true;
+        const label = row.createEl('label', { cls: `ct-mcp-runson-toggle${isDisabled ? ' is-disabled' : ''}` });
         const box = label.createEl('input', { attr: { type: 'checkbox', 'aria-label': name } });
         box.checked = checked && enabled;
-        box.disabled = !enabled;
+        box.disabled = isDisabled;
         label.createSpan({ text: name });
         row.createDiv({ cls: 'setting-item-description', text: hint });
+        if (opts?.note) row.createDiv({ cls: 'ct-managed-note is-visible', text: opts.note });
         box.addEventListener('change', () => onToggle(box.checked));
       };
       list.createEl('h4', { text: 'Built-in tools' });
+      const hostExecDisabled = this.actions.hostExecEnabled === false;
       for (const g of HOST_TOOL_GROUPS) {
-        item(g.label, g.hint, isGroupOn(hostTools, g.key, this.existing?.managed === 'local-container'), (v) => change(setGroupAvailable(hostTools, g.key, v)));
+        const policyOpts = g.key === 'exec' && hostExecDisabled
+          ? { disabled: true, note: 'Managed by your administrator: host_exec is disabled.' }
+          : undefined;
+        item(g.label, g.hint, isGroupOn(hostTools, g.key, this.existing?.managed === 'local-container'), (v) => change(setGroupAvailable(hostTools, g.key, v)), policyOpts);
       }
       if (proxied.length > 0) {
         list.createEl('h4', { text: 'Connected servers' });
@@ -3012,7 +3027,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
     // — Always-allowed host commands (host_exec prefixes) —
     new Setting(containerEl)
       .setName('Always-allowed host commands')
-      .setDesc('Command prefixes you chose "Always allow" for on a host_exec card. Calls that start with one of these run on the host without a prompt (simple commands only; never for scheduled or headless threads). Remove an entry to be asked again.')
+      .setDesc('Command prefixes you chose "Always allow" for on a host_exec card. Each approval applies only to that daemon (simple commands only; never for scheduled or headless threads). Remove an entry to be asked again.')
       .setHeading();
     const prefixList = containerEl.createDiv({ cls: 'ct-allowed-tools-list' });
     const renderPrefixes = () => {
@@ -3027,22 +3042,43 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
             : 'Managed by your administrator: host_exec is disabled. Saved prefixes are kept but unused.',
         });
       }
-      const prefixes = this.plugin.settings.hostExecAlwaysAllowedPrefixes ?? [];
-      if (prefixes.length === 0) {
+      const localPrefixes = this.plugin.settings.hostExecAlwaysAllowedPrefixes ?? [];
+      const byDaemon = this.plugin.settings.remoteHostExecAlwaysAllowedPrefixes ?? {};
+      const remoteDaemonIds = Object.keys(byDaemon).filter((id) => (byDaemon[id]?.length ?? 0) > 0);
+      if (localPrefixes.length === 0 && remoteDaemonIds.length === 0) {
         prefixList.createEl('p', { text: 'No host command prefixes always allowed yet.', cls: 'ct-settings-empty' });
         return;
       }
-      for (const prefix of prefixes) {
-        new Setting(prefixList)
-          .setName(prefix)
-          .addButton((btn) =>
-            btn.setButtonText('Remove').setWarning().onClick(async () => {
-              this.plugin.settings.hostExecAlwaysAllowedPrefixes =
-                this.plugin.settings.hostExecAlwaysAllowedPrefixes.filter((p) => p !== prefix);
+      const localDaemon = (this.plugin.settings.remoteDaemons ?? []).find((d) => d.managed === 'local-container');
+      const localLabel = localDaemon?.name ?? 'This Mac (container)';
+      for (const prefix of [...localPrefixes]) {
+        const setting = new Setting(prefixList).setName(prefix);
+        if (remoteDaemonIds.length > 0 || localDaemon) setting.setDesc(localLabel);
+        setting.addButton((btn) =>
+          btn.setButtonText('Remove').setWarning().onClick(async () => {
+            if (removeHostExecPrefixForDaemon(this.plugin.settings, null, prefix)) {
               await this.plugin.saveSettings();
-              renderPrefixes();
-            }),
-          );
+            }
+            renderPrefixes();
+          }),
+        );
+      }
+      for (const daemonId of remoteDaemonIds) {
+        const daemon = (this.plugin.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
+        const label = daemon ? daemon.name : `${daemonId} (daemon no longer configured)`;
+        for (const prefix of [...byDaemon[daemonId]]) {
+          new Setting(prefixList)
+            .setName(prefix)
+            .setDesc(label)
+            .addButton((btn) =>
+              btn.setButtonText('Remove').setWarning().onClick(async () => {
+                if (removeHostExecPrefixForDaemon(this.plugin.settings, { daemonId }, prefix)) {
+                  await this.plugin.saveSettings();
+                }
+                renderPrefixes();
+              }),
+            );
+        }
       }
     };
     renderPrefixes();
@@ -4320,6 +4356,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       proxiedServers: () => proxiedServerNames(this.plugin.settings),
       ownServers: () => listMcpServers(this.plugin.settings).servers.map((x) => x.name),
       pushableSecrets: () => this.pushableSecretSources(),
+      hostExecEnabled: hostExecState(this.plugin.managedPolicy?.peek()).enabled,
       ...(this.plugin.remoteRepos ? { repos: this.plugin.remoteRepos } : {}),
       ...(this.plugin.remoteLimits ? { limits: this.plugin.remoteLimits } : {}),
       save: async (config, token, adminToken) => {

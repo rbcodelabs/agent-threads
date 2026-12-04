@@ -47,7 +47,7 @@ import type ClaudeThreadsPlugin from './main';
 import { isDefaultThreadTitle } from './thread-title-utils';
 import { formatToolName } from './ClaudeSession';
 import { isHostExecPermission, normalizeToolCallStyle, type ToolPathContext } from './toolNameUtils';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
+import { addHostExecPrefixForDaemon, hostExecAlwaysAllowOffer, hostExecPrefixScopeFor } from './hostExecPrefix';
 import { applyToolCallStyleClass, refreshToolRowByUseId } from './toolCallDom';
 import { MAIN_WINDOW_ROWS, computeWindowStart } from './messageWindow';
 import { groupToolRuns, liveToolGroupKey, mergeAdjacentToolOnlyMessages, isBrowserTool } from './toolNameUtils';
@@ -4915,10 +4915,12 @@ export class ThreadsView extends ItemView {
     actions.createEl('button', { text: isHostExecPermission(toolName) ? 'Allow once' : 'Allow', cls: 'ct-permission-btn ct-permission-allow' })
       .addEventListener('click', () => done(true));
     if (hostExecPrefix) {
-      // Scoped to a command prefix; never adds host_exec to alwaysAllowedTools.
+      // Scoped to a command prefix (and per daemon when remote); never adds host_exec to alwaysAllowedTools.
+      const remote = this.activeThreadId ? this.manager.getRemoteScope(this.activeThreadId) : null;
       actions.createEl('button', { text: `Always allow \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' })
         .addEventListener('click', async () => {
-          if (addHostExecPrefix(this.plugin.settings, hostExecPrefix)) await this.plugin.saveSettings();
+          const scope = hostExecPrefixScopeFor(remote, this.plugin.settings.remoteDaemons);
+          if (addHostExecPrefixForDaemon(this.plugin.settings, scope, hostExecPrefix)) await this.plugin.saveSettings();
           done(true);
         });
     }
