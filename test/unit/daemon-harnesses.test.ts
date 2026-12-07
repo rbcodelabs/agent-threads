@@ -112,7 +112,11 @@ describe('credential discovery for the startup log', () => {
     expect(describeHarnessCredential('antigravity', {}, home)).toMatch(/none found.*agy acp --login/);
     expect(describeHarnessCredential('antigravity', { GEMINI_API_KEY: 'AIza-secret' }, home)).toBe('GEMINI_API_KEY (environment)');
     expect(describeHarnessCredential('antigravity', { GOOGLE_GENERATIVE_AI_API_KEY: 'AIza-secret2' }, home)).toBe('GOOGLE_GENERATIVE_AI_API_KEY (environment)');
-    writeFileSync(join(home, '.gemini/jetski-standalone-oauth-token'), 'oauth-token');
+    writeFileSync(join(home, '.gemini/antigravity-cli/antigravity-oauth-token'), 'oauth-token');
+    expect(describeHarnessCredential('antigravity', {}, home)).toMatch(/existing Antigravity login/);
+    rmSync(join(home, '.gemini/antigravity-cli/antigravity-oauth-token'));
+    expect(describeHarnessCredential('antigravity', {}, home)).toMatch(/none found/);
+    writeFileSync(join(home, '.gemini/jetski-standalone-oauth-token'), 'oauth-token'); // older agy layout
     expect(describeHarnessCredential('antigravity', {}, home)).toMatch(/existing Antigravity login/);
 
     for (const text of [
