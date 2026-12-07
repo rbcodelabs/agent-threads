@@ -88,7 +88,7 @@ shows whether the CLI is in the image and whether it is signed in (checked while
 - **Antigravity:** **Sign in to Antigravity** runs `/opt/harnesses/bin/agy acp --login` inside the container over plain
   stdio: it opens the Google OAuth page in your browser, asks you to paste the authorization code (or callback URL) shown
   after approving, and sends that code to `agy`'s stdin so the CLI writes its OAuth token into the daemon's HOME in the
-  data volume (`~/.gemini/jetski-standalone-oauth-token` under `/var/lib/agent-threads/home`). Geode never stores or logs
+  data volume (`~/.gemini/antigravity-cli/antigravity-oauth-token` under `/var/lib/agent-threads/home`). Geode never stores or logs
   the code or token. You can also supply `GEMINI_API_KEY` via the project's Extra environment variables / keychain secrets,
   or run the printed `container exec` line in a terminal.
 - **OpenCode:** `opencode auth login` is an interactive provider picker with no headless mode, so the panel does not run

@@ -62,10 +62,10 @@ export function describeHarnessCredential(harness: Exclude<RealHarness, 'claude'
   if (harness === 'antigravity') {
     if (env.GEMINI_API_KEY) return 'GEMINI_API_KEY (environment)';
     if (env.GOOGLE_GENERATIVE_AI_API_KEY) return 'GOOGLE_GENERATIVE_AI_API_KEY (environment)';
-    // OAuth tokens live in ~/.gemini/jetski-standalone-oauth-token (or oauth_creds.json); ~/.gemini/antigravity-cli is
+    // OAuth tokens live in ~/.gemini/antigravity-cli/antigravity-oauth-token (older agy: jetski-standalone-oauth-token or oauth_creds.json); ~/.gemini/antigravity-cli is
     // created even before sign-in completes, so check the credential files themselves.
     const geminiHome = join(env.HOME || home, '.gemini');
-    const hasOAuth = readable(join(geminiHome, 'jetski-standalone-oauth-token')) || readable(join(geminiHome, 'oauth_creds.json'));
+    const hasOAuth = readable(join(geminiHome, 'antigravity-cli', 'antigravity-oauth-token')) || readable(join(geminiHome, 'jetski-standalone-oauth-token')) || readable(join(geminiHome, 'oauth_creds.json'));
     return hasOAuth
       ? `existing Antigravity login (${geminiHome})`
       : 'none found: run `agy acp --login` once as the daemon user, or set GEMINI_API_KEY';

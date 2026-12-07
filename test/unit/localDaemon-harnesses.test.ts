@@ -154,6 +154,7 @@ describe('probe and login plumbing', () => {
     const script = harnessProbeArgs('c').at(-1)!;
     expect(script).toContain('-s /var/lib/agent-threads/home/.codex/auth.json');
     expect(script).toContain('-s /var/lib/agent-threads/home/.local/share/opencode/auth.json');
+    expect(script).toContain('-s /var/lib/agent-threads/home/.gemini/antigravity-cli/antigravity-oauth-token');
     expect(script).toContain('-s /var/lib/agent-threads/home/.gemini/jetski-standalone-oauth-token');
     expect(script).not.toMatch(/\bcat\b|\bhead\b|\bbase64\b/);
     expect(harnessProbeArgs('c').slice(0, 5)).toEqual(['exec', '--user', '10001', 'c', 'sh']);

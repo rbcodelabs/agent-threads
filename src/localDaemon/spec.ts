@@ -64,6 +64,8 @@ export const CODEX_AUTH_FILE = `${DAEMON_HOME}/.codex/auth.json`;
 export const OPENCODE_AUTH_FILE = `${DAEMON_HOME}/.local/share/opencode/auth.json`;
 export const ANTIGRAVITY_OAUTH_TOKEN_FILE = `${DAEMON_HOME}/.gemini/jetski-standalone-oauth-token`;
 export const ANTIGRAVITY_OAUTH_CREDS_FILE = `${DAEMON_HOME}/.gemini/oauth_creds.json`;
+/** Where current `agy` builds write the login (under their app data dir); the two above are older layouts. */
+export const ANTIGRAVITY_CLI_OAUTH_TOKEN_FILE = `${DAEMON_HOME}/.gemini/antigravity-cli/antigravity-oauth-token`;
 
 // ── Harnesses ────────────────────────────────────────────────────────────────
 
@@ -724,7 +726,7 @@ export const HARNESS_PROBE_SCRIPT = [
   'done',
   `if [ -s ${CODEX_AUTH_FILE} ]; then echo codex.auth=1; else echo codex.auth=0; fi`,
   `if [ -s ${OPENCODE_AUTH_FILE} ]; then echo opencode.auth=1; else echo opencode.auth=0; fi`,
-  `if [ -s ${ANTIGRAVITY_OAUTH_TOKEN_FILE} ] || [ -s ${ANTIGRAVITY_OAUTH_CREDS_FILE} ]; then echo antigravity.auth=1; else echo antigravity.auth=0; fi`,
+  `if [ -s ${ANTIGRAVITY_CLI_OAUTH_TOKEN_FILE} ] || [ -s ${ANTIGRAVITY_OAUTH_TOKEN_FILE} ] || [ -s ${ANTIGRAVITY_OAUTH_CREDS_FILE} ]; then echo antigravity.auth=1; else echo antigravity.auth=0; fi`,
 ].join('\n');
 
 export function harnessProbeArgs(name: string): string[] {
