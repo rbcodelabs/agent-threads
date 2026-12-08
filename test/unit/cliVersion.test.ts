@@ -105,20 +105,28 @@ describe('checkClaudeCli', () => {
 });
 
 describe('findMissingKnownModels', () => {
-  const known = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5', 'claude-fable-5-1'];
+  const known = ['Opus', 'Sonnet', 'Haiku', 'Fable'];
   it('returns nothing for an empty catalog', () => {
     expect(findMissingKnownModels([], known)).toEqual([]);
   });
-  it('lists known models absent from a stale catalog', () => {
+  it('lists known models whose family the catalog does not report at all', () => {
     const catalog = [
       { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' },
+      { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-5' },
+      { value: 'haiku', displayName: 'Haiku', resolvedModel: 'claude-haiku-4-5-20251001' },
+    ];
+    expect(findMissingKnownModels(catalog, known)).toEqual(['Fable']);
+  });
+  it('does not flag a family reported at a newer or different version', () => {
+    const catalog = [
+      { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-6' },
       { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5' },
       { value: 'haiku', displayName: 'Haiku', resolvedModel: 'claude-haiku-4-5-20251001' },
-      { value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-1' },
+      { value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-2' },
     ];
-    expect(findMissingKnownModels(catalog, known)).toEqual(['claude-sonnet-5-5']);
+    expect(findMissingKnownModels(catalog, known)).toEqual([]);
   });
-  it('matches Bedrock/Vertex forms and context tags by family+version', () => {
+  it('matches Bedrock/Vertex forms and context tags by family', () => {
     const catalog = [
       { value: 'default', displayName: 'Default (recommended)' },
       { value: 'us.anthropic.claude-opus-5-5-v1:0', displayName: 'Opus' },

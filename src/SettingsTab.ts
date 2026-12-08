@@ -1697,15 +1697,6 @@ const TAB_GROUPS: { label: string; tabs: { id: SettingsTabId; label: string }[] 
 /** Flat list of every settings section, in sidebar order (used for host-registered sections). */
 export const SETTINGS_SECTIONS: { id: SettingsTabId; label: string }[] = TAB_GROUPS.flatMap((g) => g.tabs);
 
-/** Fallback model list shown before any session has run and populated discoveredModels. */
-const FALLBACK_MODELS: { value: string; displayName: string }[] = [
-  { value: 'claude-fable-5-1', displayName: 'Claude Fable 5.1' },
-  { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
-  { value: 'claude-opus-4-8', displayName: 'Claude Opus 4.8' },
-  { value: 'claude-sonnet-5-5', displayName: 'Claude Sonnet 5.5' },
-  { value: 'claude-haiku-5-5', displayName: 'Claude Haiku 5.5' },
-];
-
 const PROVIDER_TAB_LABELS: Record<AgentHarness, string> = {
   claude: 'Claude Code',
   codex: 'OpenAI Codex',
@@ -1790,7 +1781,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
     }
     const discovered = this.plugin.discoveredModelsByHarness?.[harness] ?? [];
     if (harness === 'claude') {
-      for (const opt of buildClaudeModelOptions(discovered.length > 0 ? discovered : FALLBACK_MODELS)) {
+      for (const opt of buildClaudeModelOptions(discovered)) {
         if (opt.value && !seen.has(opt.value)) {
           dropdown.addOption(opt.value, opt.label);
           seen.add(opt.value);

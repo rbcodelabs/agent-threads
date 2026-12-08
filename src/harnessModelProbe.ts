@@ -19,6 +19,8 @@ const DEFAULT_PROBE_TIMEOUT_MS = 20_000;
 export interface HarnessModelProbeDeps {
   timeoutMs?: number;
   env?: Record<string, string | undefined>;
+  /** Overrides how the Claude CLI process is spawned (e.g. inside the local daemon container). */
+  claudeSpawner?: ReturnType<typeof createClaudeProcessGroupSpawner>;
   claudeQuery?: typeof import('@anthropic-ai/claude-agent-sdk').query;
   codexSpawn?: (command: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }) => ChildProcess;
   openCodeLauncher?: OpenCodeLauncher;
@@ -74,9 +76,9 @@ export async function probeClaudeModels(
     options: {
       cwd,
       persistSession: false,
-      ...(settings.claudeBinaryPath ? { pathToClaudeCodeExecutable: settings.claudeBinaryPath } : {}),
+      ...(settings.claudeBinaryPath && !deps.claudeSpawner ? { pathToClaudeCodeExecutable: settings.claudeBinaryPath } : {}),
       env: buildProbeEnv(settings, deps.env),
-      spawnClaudeCodeProcess: createClaudeProcessGroupSpawner(),
+      spawnClaudeCodeProcess: deps.claudeSpawner ?? createClaudeProcessGroupSpawner(),
     },
   });
 
