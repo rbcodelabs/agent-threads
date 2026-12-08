@@ -372,7 +372,13 @@ export function resolveWorkFolders(
   opts: { vaultPath: string; isDirectory: (hostPath: string) => boolean },
 ): ExternalRootMount[] {
   const entries = (folders ?? []).filter((p) => typeof p === 'string' && p.trim() !== '' && p.trim() !== '/').map((p) => ({ path: p.trim(), label: p.trim().split('/').filter(Boolean).pop() ?? '' }));
-  return resolveExternalRoots(entries, opts);
+  const vetted = resolveExternalRoots(entries, opts);
+  // A folder inside another shared folder is already reachable through its parent's mount (/work/<parent>/...). Mounting
+  // it separately as /work/<its own name> would shadow that path with a directory that does not exist in the container.
+  const kept = vetted.filter((a) => !vetted.some((b) => b.host !== a.host && a.host.startsWith(`${b.host === '/' ? '' : b.host}/`)));
+  if (kept.length === vetted.length) return vetted;
+  // Re-name from the survivors so dropped folders do not consume -2/-3 suffixes.
+  return resolveExternalRoots(kept.map((k) => ({ path: k.host, label: k.host.split('/').filter(Boolean).pop() ?? '' })), opts);
 }
 
 /**

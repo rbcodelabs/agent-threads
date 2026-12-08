@@ -16,6 +16,7 @@ import {
   mcpSyncArgs,
   localImageRef,
   mountsFor,
+  hostToGuestPath,
   dropOverlappingRoots,
   resolveExternalRoots,
   resolveWorkFolders,
@@ -152,6 +153,25 @@ describe('golden argv', () => {
     const got = resolveWorkFolders(['/p/repo', '/q/repo', '/', '', '  ', 'relative', '/Users/user/Vault', '/Users/user/Vault/sub', '/Users/user', '/nope', '/a:b'], { vaultPath: '/Users/user/Vault', isDirectory: (p) => exists.has(p) });
     expect(got).toEqual([{ host: '/p/repo', name: 'repo' }, { host: '/q/repo', name: 'repo-2' }]);
     expect(resolveWorkFolders(undefined, { vaultPath: '/v', isDirectory: () => true })).toEqual([]);
+  });
+
+  it('resolveWorkFolders drops a folder inside another shared folder (reachable via the parent), keeps sibling prefixes', () => {
+    const exists = new Set(['/Users/u/projects', '/Users/u/projects/agent-threads', '/a/proj', '/a/proj2', '/x/proj', '/x/proj/proj']);
+    const opts = { vaultPath: '/Users/u/Vault', isDirectory: (p: string) => exists.has(p) };
+    expect(resolveWorkFolders(['/Users/u/projects', '/Users/u/projects/agent-threads'], opts)).toEqual([{ host: '/Users/u/projects', name: 'projects' }]);
+    // parent listed after the child: still only the parent
+    expect(resolveWorkFolders(['/Users/u/projects/agent-threads', '/Users/u/projects'], opts)).toEqual([{ host: '/Users/u/projects', name: 'projects' }]);
+    // sibling whose name merely starts with the other's
+    expect(resolveWorkFolders(['/a/proj2', '/a/proj'], opts)).toEqual([{ host: '/a/proj', name: 'proj' }, { host: '/a/proj2', name: 'proj2' }]);
+    // collisions still suffix; a dropped nested folder does not consume a suffix
+    expect(resolveWorkFolders(['/a/proj', '/x/proj', '/x/proj/proj'], opts)).toEqual([{ host: '/a/proj', name: 'proj' }, { host: '/x/proj', name: 'proj-2' }]);
+  });
+
+  it('a Project cwd nested in a shared parent translates to the parent mount, not a nonexistent /work/<leaf>', () => {
+    const exists = new Set(['/Users/u/projects', '/Users/u/projects/agent-threads']);
+    const work = resolveWorkFolders(sharedFolderList({ folders: ['/Users/u/projects'], shareProjectFolders: true }, () => ['/Users/u/projects/agent-threads']), { vaultPath: '/Users/u/Vault', isDirectory: (p) => exists.has(p) });
+    const mounts = mountsFor({ vaultPath: '/Users/u/Vault', maskedDirs: [], externalRoots: [], workFolders: work });
+    expect(hostToGuestPath(mounts, '/Users/u/projects/agent-threads')).toBe('/work/projects/agent-threads');
   });
 
   it('sharedFolderList adds Project folders only when shareProjectFolders is on, and still vets them', () => {
