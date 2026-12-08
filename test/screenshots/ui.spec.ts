@@ -1419,11 +1419,11 @@ test.describe('Agent Threads UI', () => {
     await page.hover('.ct-floating-panel');
     await page.click('.ct-thread-more-btn');
     await page.locator('[data-ct-key="row:model"]').click();
-    await page.locator('.ct-sp-option', { hasText: /^Sonnet \d+(\.\d+)? \(latest\)$/ }).click();
+    await page.locator('.ct-sp-option', { hasText: /^Sonnet( \d+(\.\d+)?)?$/ }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__manager.getThread('thread-fix-auth').model)).toBe('sonnet');
 
     // The popover stays open after a choice and the row shows the new value at once.
-    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Sonnet \d+(\.\d+)? \(latest\)/);
+    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Sonnet( \d+(\.\d+)?)?(\s|$)/);
     await expect(page.locator('.ct-settings-indicator')).toHaveAttribute('aria-label', /^Composer settings: Sonnet, Claude, /);
     await page.locator('[data-ct-key="row:permissions"]').click();
     await page.locator('.ct-sp-option', { hasText: 'Plan only (read & propose, no execute)' }).click();
@@ -1480,7 +1480,7 @@ test.describe('Agent Threads UI', () => {
     await page.evaluate(() => (window as any).__view['escalatedTurnModels'].set('thread-fix-auth', 'opus'));
     await page.hover('.ct-floating-panel');
     await page.click('.ct-thread-more-btn');
-    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Opus \d+(\.\d+)? \(latest\) \(this turn\)/);
+    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Opus( \d+(\.\d+)?)? \(this turn\)/);
   });
 
   test('unified context truncates without overlapping footer actions', async ({ page }) => {
@@ -3931,7 +3931,7 @@ test.describe('Agent Threads UI', () => {
     await page.hover('.ct-floating-panel');
     await expect(page.locator('.ct-settings-indicator')).toHaveAttribute('aria-label', /^Composer settings: Opus, /);
     await page.click('.ct-thread-more-btn');
-    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Opus \d+(\.\d+)? \(latest\) \(this turn\)/);
+    await expect(page.locator('[data-ct-key="row:model"]')).toContainText(/Opus( \d+(\.\d+)?)? \(this turn\)/);
     await page.waitForTimeout(100);
     await shot(page, 'model-escalation-turn-button.png', { fullPage: true });
     await page.mouse.click(0, 0);
