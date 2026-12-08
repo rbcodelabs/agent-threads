@@ -632,6 +632,26 @@ export interface StartOptions {
 
 export interface StartResult { started: boolean; alreadyRunning: boolean }
 
+/**
+ * apple/container enables Rosetta for its `buildkit` builder VM by default, and the builder
+ * fails to boot ("Rosetta is not installed") on a Mac without Rosetta 2. The daemon image is
+ * arm64-only, so we never need it. Installing Rosetta needs admin rights; opting out via
+ * `[build] rosetta = false` does not. Only ever creates the file: an existing user config is
+ * left untouched. Best effort, never fails the start.
+ */
+export async function ensureBuilderRosettaDisabled(deps: RuntimeDeps): Promise<boolean> {
+  try {
+    const dir = `${deps.homedir().replace(/\/+$/, '')}/.config/container`;
+    await deps.fs.mkdirp(dir);
+    return await deps.fs.createExclusive(
+      `${dir}/config.toml`,
+      '# Written by Agent Threads: the daemon image is arm64-only, so the builder VM does not need Rosetta 2.\n[build]\nrosetta = false\n',
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Starts the runtime service unless one (any install) is already running. */
 export async function startRuntime(opts: StartOptions): Promise<StartResult> {
   const deps = opts.deps ?? createDefaultRuntimeDeps();
@@ -641,6 +661,7 @@ export async function startRuntime(opts: StartOptions): Promise<StartResult> {
     progress({ phase: 'done', message: 'Already running' });
     return { started: false, alreadyRunning: true };
   }
+  await ensureBuilderRosettaDisabled(deps);
   progress({ phase: 'starting', message: 'Starting the container runtime (first start downloads a Linux kernel)' });
   const r = await deps.exec(
     opts.binary,
