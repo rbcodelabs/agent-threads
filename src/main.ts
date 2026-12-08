@@ -3947,7 +3947,30 @@ export default class ClaudeThreadsPlugin extends Plugin {
     if (Platform.isMobile) return [];
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { probeHarnessModels } = require('./harnessModelProbe') as typeof import('./harnessModelProbe');
-    const models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+    const adapter = this.app.vault.adapter;
+    const hasLocalDaemon = (this.settings.remoteDaemons ?? []).some((d) => d.managed === 'local-container');
+    let models: CachedHarnessModel[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { CONTAINER_PROBE_HARNESSES, containerProbeDeps } = require('./localDaemon/modelProbe') as typeof import('./localDaemon/modelProbe');
+    if (hasLocalDaemon && adapter instanceof FileSystemAdapter && (CONTAINER_PROBE_HARNESSES as readonly string[]).includes(harness)) {
+      // Container-only setups have no host CLI: ask the copy baked into the local daemon image first.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { containerNameFor } = require('./localDaemon/spec') as typeof import('./localDaemon/spec');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { runnerEnv } = require('./containerCli') as typeof import('./containerCli');
+      try {
+        models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd(), containerProbeDeps(containerNameFor(adapter.getBasePath()), runnerEnv()));
+      } catch (err) {
+        debugLog(`[Agent Threads] container model probe for ${harness} failed: ${err instanceof Error ? err.message : String(err)}`);
+        try {
+          models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+        } catch {
+          throw new Error(`Could not read models from the local daemon container (${err instanceof Error ? err.message : String(err)}). Start the daemon (open a thread that runs on it) and try again.`);
+        }
+      }
+    } else {
+      models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+    }
     if (models.length > 0) {
       this.recordDiscoveredModels(harness, models, 'replace');
     }
