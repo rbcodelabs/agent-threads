@@ -12,9 +12,9 @@
 import { parseClaudeModelId, formatModelId, type ModelCatalogEntry } from './modelOptions';
 
 /**
- * Oldest `claude` CLI known to report every model in the plugin's fallback
- * list (FALLBACK_RESOLVED in modelOptions.ts). Bump this whenever that list
- * gains a model. The SDK this plugin bundles is `@anthropic-ai/claude-agent-sdk`
+ * Oldest `claude` CLI known to report every model family the plugin
+ * knows (CLAUDE_FAMILY_ALIASES in modelOptions.ts). Bump this whenever that
+ * list gains a family. The SDK this plugin bundles is `@anthropic-ai/claude-agent-sdk`
  * in package.json; the floor should track the CLI release that SDK pairs with.
  */
 export const MIN_CLAUDE_CLI_VERSION = '2.1.284';
@@ -105,29 +105,22 @@ export async function checkClaudeCli(binaryPath: string, deps: CliProbeDeps): Pr
   };
 }
 
-function familyVersionKey(modelId: string | undefined): string | undefined {
-  const parsed = parseClaudeModelId(modelId);
-  return parsed ? `${parsed.family}|${parsed.version}` : undefined;
-}
-
 /**
- * Known model ids the catalog does not report. Compared by family+version so
- * Bedrock/Vertex ids, date suffixes and `[1m]` tags still match. Empty when the
- * catalog is empty (nothing discovered yet, so nothing to cross-check).
+ * Known model families (`Opus`, `Fable`, ...) the catalog does not report at all. Compared by family only, so a
+ * newer or different version of a family the CLI does report never counts as missing and there are no version numbers
+ * to keep current; Bedrock/Vertex ids, date suffixes and `[1m]` tags still match. Empty when the catalog is empty
+ * (nothing discovered yet, so nothing to cross-check).
  */
-export function findMissingKnownModels(catalog: readonly ModelCatalogEntry[], knownModelIds: readonly string[]): string[] {
+export function findMissingKnownModels(catalog: readonly ModelCatalogEntry[], knownFamilies: readonly string[]): string[] {
   if (catalog.length === 0) return [];
   const present = new Set<string>();
   for (const m of catalog) {
     for (const id of [m.value, m.resolvedModel]) {
-      const key = familyVersionKey(id);
-      if (key) present.add(key);
+      const family = parseClaudeModelId(id)?.family;
+      if (family) present.add(family);
     }
   }
-  return knownModelIds.filter((id) => {
-    const key = familyVersionKey(id);
-    return key !== undefined && !present.has(key);
-  });
+  return knownFamilies.filter((family) => !present.has(family));
 }
 
 /** User-facing problems, strongest first. Empty when everything looks fine. */

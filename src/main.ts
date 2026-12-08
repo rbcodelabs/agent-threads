@@ -5,7 +5,7 @@ import { saveThenAck } from './remote/persistAck';
 import { DaemonMcpStatusStore } from './mcpStatus';
 import { Plugin, ItemView, WorkspaceLeaf, App, FileSystemAdapter, Notice, Platform, normalizePath, TFile, Modal, type EventRef, type Menu } from 'obsidian';
 import { checkClaudeCli, createDefaultCliProbeDeps, describeCliProblems, findMissingKnownModels, type CliInfo, type CliProblem } from './cliVersion';
-import { FALLBACK_RESOLVED } from './modelOptions';
+import { CLAUDE_FAMILY_ALIASES } from './modelOptions';
 import { createClaudeThreadsApiV1, ClaudeThreadsApiError, type ClaudeThreadsApiService, type ClaudeThreadsApiV1, type CreateThreadInput, type OrchestratorSnapshot, type OrchestratorTarget } from './PublicApi';
 import { createPublicThreadLifecycle } from './publicThreadLifecycle';
 import { promptConfirm } from './confirmModal';
@@ -3907,7 +3907,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   getClaudeCliProblems(): CliProblem[] {
     if (Platform.isMobile) return [];
     const info = this.claudeCliInfo?.binaryPath === this.settings.claudeBinaryPath ? this.claudeCliInfo : undefined;
-    const missing = findMissingKnownModels(this.discoveredModelsByHarness.claude, Object.values(FALLBACK_RESOLVED));
+    const missing = findMissingKnownModels(this.discoveredModelsByHarness.claude, CLAUDE_FAMILY_ALIASES.map((a) => a.family));
     return describeCliProblems(info, missing);
   }
 
