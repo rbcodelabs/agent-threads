@@ -26,6 +26,7 @@ import {
   parseContainerVersion,
   parseSystemStatus,
   startRuntime,
+  ensureBuilderRosettaDisabled,
   type ExecFn,
   type ExecResult,
   type RuntimeDeps,
@@ -408,5 +409,22 @@ describe('managed bin dir + runnerEnv', () => {
     const without = runnerEnv(null).PATH!;
     expect(without).not.toContain('/m/bin');
     expect(without.endsWith(':')).toBe(process.env.PATH ? false : true);
+  });
+});
+
+describe('ensureBuilderRosettaDisabled', () => {
+  it('writes a build config opting out of Rosetta when none exists', async () => {
+    const deps = makeDeps();
+    expect(await ensureBuilderRosettaDisabled(deps)).toBe(true);
+    const f = path.join(deps.homedir(), '.config', 'container', 'config.toml');
+    expect(fs.readFileSync(f, 'utf8')).toMatch(/\[build\]\s+rosetta = false/);
+  });
+  it('never overwrites an existing user config', async () => {
+    const deps = makeDeps();
+    const f = path.join(deps.homedir(), '.config', 'container', 'config.toml');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, '[build]\nrosetta = true\n');
+    expect(await ensureBuilderRosettaDisabled(deps)).toBe(false);
+    expect(fs.readFileSync(f, 'utf8')).toContain('rosetta = true');
   });
 });
