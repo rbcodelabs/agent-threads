@@ -112,7 +112,7 @@ image. An older local daemon may need its regular **Update** first. See
 **More folders.** Besides the vault: **Settings, Remote, Local daemon shared folders** lists host folders to share
 READ-WRITE at `/work/<folder name>` (for example a repository outside the vault; they appear under "Run on" as
 workspaces, labelled by their name on the Mac, such as "App - /work/app"), and Geode's connected external roots are mounted READ-ONLY at `/ext/<name>` and offered as read-only
-workspaces (the daemon denies the edit tools there). A folder that is both a shared folder and an external root (or one inside the other) is mounted once, read-write, at `/work`: a folder cannot be shared with two modes at the same time. Mounts are fixed when the container is created, so a change shows as
+workspaces (the daemon denies the edit tools there). A folder that is both a shared folder and an external root (or one inside the other) is mounted once, read-write, at `/work`: a folder cannot be shared with two modes at the same time. Likewise a shared folder inside another shared folder is not mounted separately: it is reached through its parent (a Project at `~/projects/app` with `~/projects` shared runs at `/work/projects/app`). Mounts are fixed when the container is created, so a change shows as
 "settings changed" and is applied by **Update** (or the next start of a stopped container). The consent text lists every
 mount. When the selected Project's folder is not shared, the folder chooser says so and offers **Share this folder**, which adds it to the shared folders list; apply it with **Update**. Otherwise the Project's folder is preselected. Memory and CPUs (**Local daemon memory** / **CPUs**, defaults 4G and 4) work the same way.
 
