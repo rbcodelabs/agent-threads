@@ -52,12 +52,9 @@ export function createAgentThreadCallback(deps: {
       const approved = await deps.requestApproval(CROSS_PROJECT_SPAWN_TOOL, detail);
       if (!approved) throw new Error(CROSS_PROJECT_DENIED);
     }
-    const createdThread = deps.createThread(
-      resolvedTitle,
-      resolvedCwd,
-      resolvedProjectId,
-      hostChanged ? targetHost : undefined,
-    );
+    const createdThread = hostChanged
+      ? deps.createThread(resolvedTitle, resolvedCwd, resolvedProjectId, targetHost)
+      : deps.createThread(resolvedTitle, resolvedCwd, resolvedProjectId);
     await deps.saveSettings();
     void deps.sendMessage(createdThread.id, prompt);
     return { threadId: createdThread.id, title: createdThread.title };

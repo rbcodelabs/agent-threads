@@ -113,7 +113,7 @@ describe('agent thread creation wiring', () => {
       const { callback, createThread, requestApproval } = setup({ getThread: vi.fn().mockReturnValue(remoteSource) });
       await callback({ prompt: 'Child' });
       expect(requestApproval).not.toHaveBeenCalled();
-      expect(createThread).toHaveBeenCalledWith('Child', '/srv/repo', 'project-1', undefined);
+      expect(createThread).toHaveBeenCalledWith('Child', '/srv/repo', 'project-1');
     });
 
     it('asks approval and drops the inherited cwd when moving from a remote parent to :local', async () => {
