@@ -511,7 +511,7 @@ export function buildThinImageArgs(opts: { version: string; dockerfilePath: stri
 /** Runs the built image and asserts the tools the daemon needs exist; prints OK on success. */
 export function verifyImageArgs(version: string, harnesses?: readonly string[], image?: string): string[] {
   const set = normalizeHarnesses(harnesses);
-  const checks = [...set.map((h) => `command -v ${HARNESS_CLI_EXE[h]}`), 'command -v agent-threads', 'command -v git'];
+  const checks = [...set.map((h) => `command -v ${HARNESS_CLI_EXE[h]}`), 'command -v agent-threads', 'command -v git', 'command -v ps', 'command -v pgrep'];
   if (set.includes('codex')) checks.push(`test "$(${CODEX_BINARY_IN_IMAGE} --version)" = 'codex-cli ${CODEX_VERSION}'`);
   if (set.includes('claude')) checks.push(`test "$(${CLAUDE_BINARY_IN_IMAGE} --version)" = '${MANAGED_HARNESS_TARGETS.claude} (Claude Code)'`);
   if (set.includes('antigravity')) checks.push(`${ANTIGRAVITY_BINARY_IN_IMAGE} --version | grep -Ex '((agy|Antigravity|Version:) )?${MANAGED_HARNESS_TARGETS.antigravity.replace(/\./g, '[.]')}'`);
