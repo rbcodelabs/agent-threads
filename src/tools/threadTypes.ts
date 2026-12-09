@@ -104,6 +104,7 @@ export interface ThreadToolsOptions {
     title?: string;
     cwd?: string;
     projectId?: string | null;
+    runOn?: string;
     elevatedProjectId?: string;
   }) => Promise<{ threadId: string; title: string }>;
   /** ID of the current thread. Used by obsidian_get_current_thread. */

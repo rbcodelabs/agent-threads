@@ -51,7 +51,7 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
     'threads_create',
     [
       'Creates a new persistent thread and immediately queues its initial prompt.',
-      'The new thread inherits the current thread\'s working directory and project when those fields are omitted.',
+      'The new thread inherits the current thread\'s working directory, project and host (local computer or remote daemon) when those fields are omitted.',
       'Pass projectId: null to create the thread without a project.',
       'Targeting a different project or working directory than the current thread requires user approval and errors if denied.',
       'Creating a thread does not grant notes ownership: when the Portfolio orchestrator creates a thread in a Project with an enabled orchestrator, put the goal contract in the prompt and send that orchestrator one threads_send_message so it seeds the notes.',
@@ -67,6 +67,13 @@ export function createThreadTools(port: ThreadToolsPort): Record<string, ToolDef
         .optional()
         .describe(
           'Optional project ID override. Omit to inherit the current project; pass null to create without a project.',
+        ),
+      runOn: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Optional environment override: ':local' for this computer or a configured daemon id. Omit to run on the same host as the current thread. A different host requires user approval.",
         ),
       elevatedProjectId: z.string().optional().describe(ELEVATION_DESC),
     },

@@ -917,7 +917,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
           createThread: createAgentThreadCallback({
             sourceThreadId: threadId,
             getThread: id => this.manager.getThread(id),
-            createThread: (title, cwd, projectId) => this.createThreadFromAgent(threadId, title, cwd, projectId),
+            createThread: (title, cwd, projectId, runOn) => this.createThreadFromAgent(threadId, title, cwd, projectId, runOn),
             saveSettings: () => this.saveSettings(),
             sendMessage: (id, prompt) => this.manager.sendMessage(id, prompt),
             requestApproval: (toolName, detail) => this.manager.requestToolApproval(threadId, toolName, detail),
@@ -2367,11 +2367,33 @@ export default class ClaudeThreadsPlugin extends Plugin {
   }
 
   /** A thread an agent creates via threads_create; it inherits the creator's denylist. */
-  createThreadFromAgent(creatorThreadId: string, title: string, cwd?: string, projectId?: string): Thread {
-    // Synchronous, so the last policy snapshot (the creator's own send just read it); the fresh check is at send.
-    assertLaunchAllowed(this.managedPolicy?.peek(), { kind: 'machine' }, this.settings.agentHarness ?? 'claude');
-    const thread = this.manager.createThread(title, cwd, projectId);
+  createThreadFromAgent(creatorThreadId: string, title: string, cwd?: string, projectId?: string, runOn?: string): Thread {
     const creator = this.manager.getThread(creatorThreadId);
+    // Same host as the spawning thread unless the agent asked for another (':local' or a daemon id).
+    const daemonId = runOn === undefined ? creator?.remote?.daemonId : runOn === RUN_ON_LOCAL_TARGET ? undefined : runOn;
+    const harness = creator?.agentHarness ?? this.settings.agentHarness ?? 'claude';
+    // Synchronous, so the last policy snapshot (the creator's own send just read it); the fresh check is at send.
+    assertLaunchAllowed(this.managedPolicy?.peek(), this.manager.policyTargetFor(daemonId), harness);
+    let thread: Thread;
+    if (daemonId) {
+      const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
+      if (!daemon) throw new Error(`Unknown run-on target "${daemonId}". Use ':local' or a configured daemon id.`);
+      let remoteCwd = cwd;
+      if (!remoteCwd) {
+        const project = projectId ? this.manager.getProject(projectId) : undefined;
+        const localCwd = project ? this.manager.getProjectCwd(project) : this.getEffectiveCwd();
+        remoteCwd = suggestRemoteCwd(daemon, localCwd, this.manager.vaultRoot).cwd || daemon.defaultCwdRoot || '';
+      }
+      const normalized = normalizeRemoteCwd(remoteCwd);
+      if (!normalized.ok) throw new Error(`No usable working directory on ${daemon.name}; pass cwd.`);
+      thread = this.manager.createRemoteThread(
+        title,
+        { daemonId, remoteCwd: normalized.cwd, clientId: this.settings.remoteClientId ?? 'unknown', agentHarness: harness },
+        projectId,
+      );
+    } else {
+      thread = this.manager.createThread(title, cwd ?? (runOn === RUN_ON_LOCAL_TARGET ? this.getEffectiveCwd() : undefined), projectId);
+    }
     if (creator?.disallowedTools?.length) {
       thread.disallowedTools = mergeDisallowedTools(thread.disallowedTools, creator.disallowedTools);
     }
