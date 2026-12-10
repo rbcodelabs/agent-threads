@@ -168,7 +168,9 @@ export function normalizeRemoteCwd(input: string): { ok: true; cwd: string } | {
   if (!raw.startsWith('/')) return { ok: false, reason: 'Use an absolute path on the remote machine (it starts with "/").' };
   if (/[\0\n\r]/.test(raw)) return { ok: false, reason: 'That path contains characters a folder cannot have.' };
   const collapsed = raw.replace(/\/{2,}/g, '/');
-  const cwd = collapsed.length > 1 ? collapsed.replace(/\/+$/, '') : collapsed;
+  let end = collapsed.length;
+  while (end > 1 && collapsed[end - 1] === '/') end--;
+  const cwd = collapsed.slice(0, end);
   return { ok: true, cwd };
 }
 
