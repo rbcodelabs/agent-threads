@@ -84,6 +84,32 @@ describe('RemoteHostTools manifest', () => {
     expect(m.claude_threads.find((t) => t.name === 'other_x')).not.toHaveProperty('alwaysLoad');
   });
 
+  it('offers host_exec when exec: host is set, omits it when off, and blocks it when managed policy disables hostExec.enabled', async () => {
+    const builtIn = [dyn('host_exec', true, 'ran'), dyn('vault_search', false, 'found')];
+
+    // Off by default (even if vault is on)
+    const offTools = new RemoteHostTools({ builtIn, overrides: { vault: 'host' } });
+    expect((await offTools.manifest()).claude_threads?.map((t) => t.name)).toEqual(['vault_search']);
+
+    // Opted in via exec: 'host'
+    const onTools = new RemoteHostTools({
+      builtIn,
+      overrides: { exec: 'host' },
+      hostExecPolicy: { initial: { enabled: true, allowAlways: true }, current: async () => ({ enabled: true, allowAlways: true }) },
+    });
+    expect((await onTools.manifest()).claude_threads?.map((t) => t.name)).toEqual(['host_exec']);
+    expect(await onTools.gateCall('claude_threads', 'host_exec')).toEqual({ ok: true, allowAlways: true });
+
+    // Blocked by managed policy even when exec: 'host' is configured
+    const blockedTools = new RemoteHostTools({
+      builtIn,
+      overrides: { exec: 'host' },
+      hostExecPolicy: { initial: { enabled: false, allowAlways: false }, current: async () => ({ enabled: false, allowAlways: false }) },
+    });
+    expect((await blockedTools.manifest()).claude_threads).toBeUndefined();
+    expect((await blockedTools.gateCall('claude_threads', 'host_exec')).ok).toBe(false);
+  });
+
   it('offers host-routed built-ins only, honours overrides, and runs the handler', async () => {
     const tools = new RemoteHostTools({
       builtIn: [dyn('vault_search', false, 'found'), dyn('enter_worktree'), dyn('vm_exec'), dyn('github_list_access'), dyn('contributed_x'), dyn('threads_list'), dyn('threads_archive'), dyn('request_secret')],
