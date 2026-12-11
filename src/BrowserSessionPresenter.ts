@@ -33,6 +33,7 @@ import {
   findLastBrowserSessionKey,
   findLiveBrowserSessionKey,
   HANDOFF_TTL_SECONDS,
+  TAKEOVER_REQUEST_TTL_SECONDS,
   type BrowserHandoffInput,
   type BrowserRowInput,
   type BrowserScreenshotAssignment,
@@ -215,6 +216,7 @@ export class BrowserSessionPresenter {
         if (lastTool > (snapshot.expiredAt ?? 0)) phase = null;
       }
     }
+    const totalSeconds = phase === 'requested' && snapshot?.kind === 'takeover' ? TAKEOVER_REQUEST_TTL_SECONDS : undefined;
     const remainingSeconds = phase === 'requested' && snapshot?.expiresAt !== undefined
       ? Math.max(0, Math.ceil((snapshot.expiresAt - Date.now()) / 1000))
       : undefined;
@@ -223,6 +225,9 @@ export class BrowserSessionPresenter {
       host: snapshot?.host ?? '',
       url: snapshot?.url ?? '',
       remainingSeconds,
+      totalSeconds,
+      kind: snapshot?.kind,
+      reason: snapshot?.reason,
       history,
     };
   }
@@ -306,6 +311,7 @@ export class BrowserSessionPresenter {
         screenshotSrc: screenshot,
         frameSrc: showsFrames && threadId ? controller?.getFrame(threadId) ?? null : null,
         live,
+        canTakeOver: live && vm.state === 'live',
         expanded: this.expanded.has(vm.key),
         stepsOpen: this.stepsOpen.has(vm.key),
       },
@@ -314,6 +320,7 @@ export class BrowserSessionPresenter {
         onStepsOpenChange: (key, open) => { if (open) this.stepsOpen.add(key); else this.stepsOpen.delete(key); },
         openScreenshot: (src, model) => new BrowserScreenshotModal(this.host.app, src, model).open(),
         takeControl: () => { if (threadId) void controller?.takeControl(threadId); },
+        takeOver: () => { if (threadId) controller?.takeOver(threadId); },
         notNow: () => { if (threadId) controller?.dismissRequest(threadId); },
         returnControl: () => { if (threadId) controller?.returnControl(threadId, 'login-complete'); },
         pointer: (type, event, rect) => {
@@ -456,7 +463,7 @@ export class BrowserSessionPresenter {
   private tick(): void {
     const snapshot = this.currentSnapshot();
     if (snapshot?.phase !== 'requested' || snapshot.expiresAt === undefined) return;
-    const remaining = Math.max(0, Math.min(HANDOFF_TTL_SECONDS, Math.ceil((snapshot.expiresAt - Date.now()) / 1000)));
+    const remaining = Math.max(0, Math.min(snapshot.kind === 'takeover' ? TAKEOVER_REQUEST_TTL_SECONDS : HANDOFF_TTL_SECONDS, Math.ceil((snapshot.expiresAt - Date.now()) / 1000)));
     for (const handle of this.cards.values()) if (handle.el.isConnected) handle.setCountdown(remaining);
   }
 

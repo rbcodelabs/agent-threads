@@ -45,6 +45,10 @@ export interface PendingLoginRequest {
   url: string;
   requestedAt: number;
   expiresAt: number;
+  /** 'takeover' = the agent asked a person to drive its own page (browser_request_handoff). Absent = a popup sign-in. */
+  kind?: 'popup' | 'takeover';
+  /** takeover: short agent-authored reason shown on the card. */
+  reason?: string;
 }
 
 export interface AgentBrowserLoginBridgeOptions {

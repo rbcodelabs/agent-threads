@@ -4158,6 +4158,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
       getUrlPolicy: () => ({ allowPrivateNetwork: this.settings.agentBrowserAllowPrivateNetwork ?? false }),
       // Only reached when the pool is capable, i.e. desktop, where fs exists.
       saveSink: this.saveSinkModule().createFsSaveSink(),
+      // Only when the host has the handoff UI (Geode popup bridge present); otherwise the tool is not offered.
+      requestHandoff: this.loginHandoff?.available ? (reason) => this.loginHandoff!.requestTakeover(threadId, reason) : undefined,
     });
   }
 

@@ -92,8 +92,19 @@ export interface LoginHandoffSnapshot {
   mode?: 'popup' | 'takeover';
   /** expired: epoch ms it expired. */
   expiredAt?: number;
+  /** requested/expired: 'takeover' = the agent asked a person to drive its own page. */
+  kind?: 'popup' | 'takeover';
+  /** requested takeover: why the agent asked (agent-authored, truncated). */
+  reason?: string;
   history: readonly LoginHandoffHistoryEntry[];
 }
+
+/** How an agent-initiated handoff request ended (what browser_request_handoff reports). */
+export type HandoffRequestOutcome = 'returned' | 'declined' | 'expired' | 'unavailable' | 'cancelled';
+
+/** How long an agent-initiated request waits for a person to click Take over. */
+export const TAKEOVER_REQUEST_TTL_MS = 120_000; // keep in step with TAKEOVER_REQUEST_TTL_SECONDS (browserSession.ts; pinned by a test)
+const MAX_REASON_CHARS = 140;
 
 export interface TakeControlResult {
   ok: boolean;
@@ -148,6 +159,9 @@ export class LoginHandoffController {
   private readonly clearIntervalFn: (handle: unknown) => void;
   private readonly setTimeoutFn: (fn: () => void, ms: number) => unknown;
   private readonly clearTimeoutFn: (handle: unknown) => void;
+
+  /** Agent-initiated requests awaiting an outcome, per thread. */
+  private readonly takeoverWaiters = new Map<string, { resolve: (outcome: HandoffRequestOutcome) => void; timer: unknown }>();
 
   private bridge: AgentBrowserLoginBridge | null = null;
   private started = false;
@@ -212,6 +226,7 @@ export class LoginHandoffController {
     this.stopLiveLoop();
     this.bridge?.stop();
     this.bridge = null;
+    for (const threadId of [...this.takeoverWaiters.keys()]) this.settleTakeover(threadId, 'cancelled');
     for (const state of this.threads.values()) if (state.returnedTimer) this.clearTimeoutFn(state.returnedTimer);
     this.threads.clear();
     this.latestFrame.clear();
@@ -312,6 +327,8 @@ export class LoginHandoffController {
     const state = this.threads.get(threadId);
     const request = state?.pending;
     if (!pool || !state || !request || state.pendingExpired) return { ok: false };
+    // The agent asked a person to drive its own page: no popup guest involved.
+    if (request.kind === 'takeover') return this.takeOver(threadId);
 
     try {
       const guest = await pool.acquireLoginGuest(threadId, request.url);
@@ -347,6 +364,7 @@ export class LoginHandoffController {
     if (this.hasActive()) return { ok: false, message: 'You already have control of a browser page.' };
     const state = this.stateFor(threadId);
     const url = guest.facts().url ?? '';
+    this.clearTakeoverTimer(threadId);
     state.pending = null;
     state.pendingExpired = false;
     state.returned = null;
@@ -380,6 +398,7 @@ export class LoginHandoffController {
     state.returned = { at, host, url: active.url };
     state.history.push({ at, outcome: 'returned', host, durationMs: at - active.startedAt });
     if (state.history.length > MAX_HISTORY) state.history.shift();
+    if (active.takeover) this.settleTakeover(threadId, 'returned');
     if (state.returnedTimer) this.clearTimeoutFn(state.returnedTimer);
     state.returnedTimer = this.setTimeoutFn(() => {
       state.returnedTimer = null;
@@ -394,9 +413,55 @@ export class LoginHandoffController {
     const state = this.threads.get(threadId);
     if (!state?.pending) return;
     this.bridge?.clearPending(threadId);
+    this.settleTakeover(threadId, 'declined');
     state.pending = null;
     state.pendingExpired = false;
     this.emit(threadId);
+  }
+
+  /**
+   * The agent asks a person to drive its own page (browser_request_handoff). Raises the same
+   * "requested" card as a popup sign-in; resolves once the person takes over and returns control,
+   * declines, or the request lapses. Never throws. The page itself is untouched until a person
+   * accepts, so the agent can keep working if it ignores the result.
+   */
+  requestTakeover(threadId: string, reason: string, ttlMs: number = TAKEOVER_REQUEST_TTL_MS): Promise<HandoffRequestOutcome> {
+    const pool = this.getPool();
+    const guest = pool?.peek(threadId) ?? null;
+    if (!pool || !guest || !guest.isAlive()) return Promise.resolve('unavailable');
+    if (this.threads.get(threadId)?.active) return Promise.resolve('unavailable');
+    this.settleTakeover(threadId, 'cancelled'); // a newer request replaces an older one
+    const state = this.stateFor(threadId);
+    const requestedAt = this.now();
+    const url = guest.facts().url ?? '';
+    const request: PendingLoginRequest = {
+      threadId, url, requestedAt, expiresAt: requestedAt + ttlMs,
+      kind: 'takeover', reason: reason.replace(/\s+/g, ' ').trim().slice(0, MAX_REASON_CHARS),
+    };
+    this.bridge?.clearPending(threadId);
+    state.pending = request;
+    state.pendingExpired = false;
+    state.expiredAt = undefined;
+    state.returned = null;
+    return new Promise<HandoffRequestOutcome>((resolve) => {
+      const timer = this.setTimeoutFn(() => this.handleExpired(request), ttlMs);
+      this.takeoverWaiters.set(threadId, { resolve, timer });
+      this.emit(threadId);
+    });
+  }
+
+  private clearTakeoverTimer(threadId: string): void {
+    const waiter = this.takeoverWaiters.get(threadId);
+    if (waiter?.timer) { this.clearTimeoutFn(waiter.timer); waiter.timer = null; }
+  }
+
+  /** Resolve (and forget) the agent's pending takeover request for a thread, if any. */
+  private settleTakeover(threadId: string, outcome: HandoffRequestOutcome): void {
+    const waiter = this.takeoverWaiters.get(threadId);
+    if (!waiter) return;
+    this.clearTakeoverTimer(threadId);
+    this.takeoverWaiters.delete(threadId);
+    waiter.resolve(outcome);
   }
 
   // ── Input forwarding (only ever to the ACTIVE login guest) ───────────────
@@ -443,6 +508,7 @@ export class LoginHandoffController {
   }
 
   private handlePending(request: PendingLoginRequest): void {
+    this.settleTakeover(request.threadId, 'cancelled'); // a popup request supersedes an agent request
     const state = this.stateFor(request.threadId);
     state.pending = request;
     state.pendingExpired = false;
@@ -457,6 +523,7 @@ export class LoginHandoffController {
     if (!state?.pending || state.pending.requestedAt !== request.requestedAt) return;
     state.pendingExpired = true;
     state.expiredAt = this.now();
+    if (request.kind === 'takeover') this.settleTakeover(request.threadId, 'expired');
     state.history.push({ at: state.expiredAt, outcome: 'expired', host: hostOf(request.url) });
     if (state.history.length > MAX_HISTORY) state.history.shift();
     this.emit(request.threadId);
@@ -579,8 +646,8 @@ export class LoginHandoffController {
     if (state.pending) {
       const { url } = state.pending;
       return state.pendingExpired
-        ? { threadId, phase: 'expired', url, host: hostOf(url), expiredAt: state.expiredAt, history }
-        : { threadId, phase: 'requested', url, host: hostOf(url), expiresAt: state.pending.expiresAt, history };
+        ? { threadId, phase: 'expired', url, host: hostOf(url), expiredAt: state.expiredAt, kind: state.pending.kind, history }
+        : { threadId, phase: 'requested', url, host: hostOf(url), expiresAt: state.pending.expiresAt, kind: state.pending.kind, reason: state.pending.reason, history };
     }
     if (state.returned) {
       return { threadId, phase: 'returned', url: state.returned.url, host: state.returned.host, history };
