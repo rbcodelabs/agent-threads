@@ -1088,7 +1088,7 @@ test.describe('Agent Threads UI', () => {
       await expect(card.locator('.ct-permission-detail')).toContainText("document.querySelectorAll('table tr')");
       await card.locator('.ct-permission-fields summary').click();
       await expect(card.locator('.ct-permission-field-value')).toContainText('return Array.from(rows)');
-      const always = card.getByRole('button', { name: 'Always Allow' });
+      const always = card.getByRole('button', { name: 'Always \u25BE' });
       await expect(always).toBeVisible();
       await expect(always).toBeEnabled();
       await expect(card.getByRole('button', { name: 'Allow', exact: true })).toBeEnabled();
@@ -1100,7 +1100,9 @@ test.describe('Agent Threads UI', () => {
       await page.addStyleTag({ content: '.ct-scroll-bottom-pill { display: none !important; }' });
       await shot(card, viewport.golden);
 
+      // `Always ▾` only opens the menu; "Every session" is the saved approval this test is about.
       await always.click();
+      await card.locator('.ct-permission-choice', { hasText: 'Every session' }).click();
       await expect(card).toHaveCount(0);
       expect(await page.evaluate(() => (window as any).__evalDecision)).toBe(true);
       expect(await page.evaluate(() => (window as any).__view.plugin.settings.alwaysAllowedTools))

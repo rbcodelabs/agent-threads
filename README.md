@@ -71,7 +71,7 @@ The complete list is in the [feature reference](docs/features.md).
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot-permission.png" width="800" alt="Inline permission request: Deny, Allow or Always Allow before the agent edits a file" />
+  <img src="docs/images/screenshot-permission.png" width="800" alt="Inline permission request: Deny, Allow or an Always menu (this session or every session) before the agent edits a file" />
 </p>
 
 ## Prerequisites
