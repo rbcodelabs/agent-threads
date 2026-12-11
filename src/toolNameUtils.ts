@@ -55,7 +55,7 @@ const BROWSER_TOOL_KEYS: ReadonlySet<string> = new Set([
   'browser_navigate', 'browser_snapshot', 'browser_read_text', 'browser_click',
   'browser_type', 'browser_screenshot', 'browser_status', 'browser_close',
   'browser_resize', 'browser_console', 'browser_network', 'browser_scroll', 'browser_eval',
-  'browser_save_page',
+  'browser_save_page', 'browser_request_handoff',
 ]);
 
 /**
@@ -152,6 +152,7 @@ export function getToolIcon(raw: string): string {
     case 'browser_network':      return 'network';
     case 'browser_scroll':       return 'arrow-down-up';
     case 'browser_eval':         return 'braces';
+    case 'browser_request_handoff': return 'hand';
     default:               return 'wrench';
   }
 }
@@ -185,7 +186,7 @@ const CANONICAL_BUILT_IN_TOOLS = new Set([
   // exposed under the legacy obsidian_ names and need no compatibility alias.
   'browser_navigate', 'browser_snapshot', 'browser_read_text', 'browser_click',
   'browser_type', 'browser_screenshot', 'browser_status', 'browser_close',
-  'browser_resize', 'browser_save_page', 'browser_console', 'browser_network', 'browser_scroll', 'browser_eval',
+  'browser_resize', 'browser_save_page', 'browser_console', 'browser_network', 'browser_scroll', 'browser_eval', 'browser_request_handoff',
 ]);
 
 /** True only for a known first-party tool on the canonical or compatibility server. */
@@ -345,6 +346,7 @@ export function getActivityKind(raw: string): ActivityKind {
     case 'browser_network':
     case 'browser_scroll':
     case 'browser_eval':
+    case 'browser_request_handoff':
       return 'researching';
     case 'ToolSearch':
     case 'Agent':

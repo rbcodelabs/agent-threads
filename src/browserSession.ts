@@ -61,6 +61,8 @@ export function browserToolSummary(name: string, input: Record<string, unknown>)
       return typeof input.expression === 'string' ? `${input.expression.length} chars` : '';
     case 'browser_network':
       return typeof input.filter === 'string' ? input.filter.slice(0, 60) : '';
+    case 'browser_request_handoff':
+      return typeof input.reason === 'string' ? input.reason.slice(0, 60) : '';
     case 'browser_scroll': {
       if (typeof input.ref === 'string') return input.ref;
       const dir = typeof input.direction === 'string' ? input.direction : '';
@@ -129,6 +131,8 @@ export type BrowserHandoffPhase = 'requested' | 'control' | 'returned' | 'expire
 export type BrowserStepOutcome = 'ok' | 'now' | 'bad' | 'unknown' | 'wait' | 'human';
 
 export const HANDOFF_TTL_SECONDS = 30;
+/** How long an agent-initiated take-over request waits for a person (browser_request_handoff). */
+export const TAKEOVER_REQUEST_TTL_SECONDS = 120;
 
 export interface BrowserSessionStep {
   verb: string;
@@ -156,6 +160,12 @@ export interface BrowserHandoffInput {
   url: string;
   /** Requested phase: seconds left, computed by the caller at render time. */
   remainingSeconds?: number;
+  /** Requested phase: total seconds the request lives (ring scale). Default HANDOFF_TTL_SECONDS. */
+  totalSeconds?: number;
+  /** 'takeover' = the agent asked you to drive its own page (or you did); absent/'popup' = a popup sign-in page. */
+  kind?: 'popup' | 'takeover';
+  /** Agent-authored reason for a takeover request (already truncated). */
+  reason?: string;
   history: readonly HandoffHistoryEntry[];
 }
 
@@ -182,12 +192,14 @@ export interface BrowserSessionViewModel {
   chip: { title: string; subtitle: string };
   error?: { title: string; detail: string };
   /** Amber/teal banner above the chrome. */
-  banner?: { icon: string; title: string; subtitle: string; showRing: boolean; remainingSeconds?: number };
+  banner?: { icon: string; title: string; subtitle: string; showRing: boolean; remainingSeconds?: number; totalSeconds?: number };
   /** Text laid over a dimmed viewport (requested state). */
   overlay?: { icon: string; title: string; text: string };
   cue?: string;
   privacy?: string;
   actions?: 'request' | 'control';
+  /** Label of the primary request button. */
+  requestLabel?: string;
   hint?: { lead: string; strong: string; trail: string };
   /** Screen-reader text for the live region when the card's mode changes. */
   announce: string;
@@ -207,6 +219,7 @@ const VERBS: Record<string, string> = {
   browser_network: 'network',
   browser_scroll: 'scroll',
   browser_eval: 'eval',
+  browser_request_handoff: 'ask you',
 };
 
 export function browserVerb(name: string): string {
@@ -281,6 +294,8 @@ function stepTarget(t: ToolCallRecord, pageUrl: string | null): string {
       return t.summary ? `scroll ${t.summary}` : 'page';
     case 'browser_eval':
       return t.summary ? `script (${t.summary})` : 'script';
+    case 'browser_request_handoff':
+      return t.summary || 'to take over';
     default:
       return t.summary || '';
   }
@@ -443,6 +458,21 @@ function applyHandoff(vm: BrowserSessionViewModel, handoff: BrowserHandoffInput)
   vm.mode = handoff.phase;
   switch (handoff.phase) {
     case 'requested': {
+      if (handoff.kind === 'takeover') {
+        const total = handoff.totalSeconds ?? HANDOFF_TTL_SECONDS;
+        const left = Math.max(0, Math.min(total, handoff.remainingSeconds ?? total));
+        const why = handoff.reason || `Claude needs you to take over ${host}`;
+        vm.statusLabel = 'Waiting';
+        vm.verb = 'waiting';
+        vm.target = 'for you to take over';
+        vm.banner = { icon: 'hand', title: 'Claude needs you', subtitle: why, showRing: true, remainingSeconds: left, totalSeconds: total };
+        vm.privacy = "Claude can't see the page while you're in control, or what you type.";
+        vm.actions = 'request';
+        vm.requestLabel = 'Take over';
+        vm.steps = [...vm.steps, { verb: 'take over', target: 'waiting for you', outcome: 'wait', duration: '' }];
+        vm.announce = `Action needed: Claude asks you to take over ${host}. ${why}. You have ${left} seconds.`;
+        break;
+      }
       const remaining = Math.max(0, Math.min(HANDOFF_TTL_SECONDS, handoff.remainingSeconds ?? HANDOFF_TTL_SECONDS));
       vm.statusLabel = 'Waiting';
       vm.verb = 'waiting';
@@ -475,6 +505,15 @@ function applyHandoff(vm: BrowserSessionViewModel, handoff: BrowserHandoffInput)
       vm.announce = `Control returned. Signed in to ${host}. Claude resumed.`;
       break;
     case 'expired':
+      if (handoff.kind === 'takeover') {
+        vm.statusLabel = 'Expired';
+        vm.verb = 'take over';
+        vm.target = 'request expired';
+        vm.banner = { icon: 'clock', title: 'Take-over request expired', subtitle: 'Claude is waiting on you', showRing: false };
+        vm.hint = { lead: 'Nothing was changed. ', strong: 'Use Take over', trail: ' on the browser card whenever you are ready, then tell Claude.' };
+        vm.announce = 'The take-over request expired.';
+        break;
+      }
       vm.statusLabel = 'Expired';
       vm.verb = 'sign-in';
       vm.target = 'request expired';

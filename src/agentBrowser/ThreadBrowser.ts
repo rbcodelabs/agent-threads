@@ -36,6 +36,7 @@ import {
   type RawStashMeta,
   type SaveFormat,
 } from './agentBrowserScript';
+import type { HandoffRequestOutcome } from './LoginHandoffController';
 import { DaemonLoopbackError, type DaemonUrlResolution } from '../loopbackUrl';
 import { containsKnownSecret, frameUntrusted, matchesKnownSecret, stripInvisible } from './agentBrowserSanitize';
 import {
@@ -145,6 +146,11 @@ export interface ThreadBrowserOptions {
   isEvalEnabled?: () => boolean;
   /** URL policy applied to literal URLs in eval expressions. Absent = defaults (private network refused). */
   getUrlPolicy?: () => UrlPolicyOptions;
+  /**
+   * Ask the person to drive this thread's page (login, captcha, MFA). Resolves when they return control,
+   * decline, or the request lapses. Absent = the host has no handoff UI (plain Obsidian, mobile): the tool is not offered.
+   */
+  requestHandoff?: (reason: string) => Promise<HandoffRequestOutcome>;
 }
 
 export const EVAL_DISABLED_MESSAGE =
@@ -176,6 +182,7 @@ export class ThreadBrowser {
   private readonly resolveUrl: ((url: string) => Promise<DaemonUrlResolution>) | undefined;
   private readonly isEvalEnabled: () => boolean;
   private readonly getUrlPolicy: () => UrlPolicyOptions;
+  private readonly requestHandoffFn: ((reason: string) => Promise<HandoffRequestOutcome>) | undefined;
 
   /** The guest these refs belong to. A new guest invalidates everything. */
   private boundGuest: AgentBrowserGuest | null = null;
@@ -192,6 +199,22 @@ export class ThreadBrowser {
     this.resolveUrl = options.resolveUrl;
     this.isEvalEnabled = options.isEvalEnabled ?? (() => false);
     this.getUrlPolicy = options.getUrlPolicy ?? (() => ({}));
+    this.requestHandoffFn = options.requestHandoff;
+  }
+
+  /** Whether browser_request_handoff can work: only when the host supplied a handoff controller. */
+  get canRequestHandoff(): boolean {
+    return this.requestHandoffFn !== undefined;
+  }
+
+  /** Ask a person to drive the page and wait for the outcome. Never throws. */
+  async requestHandoff(reason: string): Promise<HandoffRequestOutcome> {
+    if (!this.requestHandoffFn) return 'unavailable';
+    try {
+      return await this.requestHandoffFn(reason);
+    } catch {
+      return 'unavailable';
+    }
   }
 
   /** Whether browser_save_page can work: only when the host supplied a file sink. */
