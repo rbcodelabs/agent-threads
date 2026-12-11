@@ -231,8 +231,8 @@ export class DockTray {
       const toolLabel = formatToolName(permission.toolName);
       // What the user cannot see in full (cut text, OR fields the summary leaves out) is not approved blind: Deny stays, approving happens in the thread.
       // The same rule holds when the tray goes COMPACT (the detail is hidden): Allow / Always are marked to hide with it, and the hand-off appears.
-      if (reviewInThread) actions.querySelectorAll('.ct-permission-allow, .ct-permission-always').forEach((b) => b.remove());
-      else actions.querySelectorAll('.ct-permission-allow, .ct-permission-always').forEach((b) => b.setAttribute('data-hide-compact', ''));
+      if (reviewInThread) actions.querySelectorAll('.ct-permission-allow, .ct-permission-always, .ct-permission-always-group').forEach((b) => b.remove());
+      else actions.querySelectorAll('.ct-permission-allow, .ct-permission-always, .ct-permission-always-group').forEach((b) => b.setAttribute('data-hide-compact', ''));
       const review = actions.createEl('button', {
         cls: 'ct-orch-tray-handoff', text: 'Review in thread',
         attr: { type: 'button', 'aria-label': `Review the full ${toolLabel} request for ${item.title} in its thread` },

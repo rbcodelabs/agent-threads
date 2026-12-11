@@ -3,10 +3,8 @@ import type ClaudeThreadsPlugin from './main';
 import type { ThreadManager, ThreadEvent } from './ThreadManager';
 import type { Thread } from './types';
 import { formatToolName } from './ClaudeSession';
-import { canAlwaysAllow, summarizePermissionDetail, isHostExecPermission } from './permissionDetail';
-import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
-import { recordAlwaysAllow } from './remoteAlwaysAllow';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
+import { summarizePermissionDetail, isHostExecPermission } from './permissionDetail';
+import { appendAlwaysControl, buildAlwaysChoices } from './permissionCard';
 import { hostExecState } from './managedPolicy';
 import { relativeTime, buildCwdLabel, isAwsSsoError, formatWakeupCountdown } from './dashboardUtils';
 import { renderAwsReauthButton } from './awsReauthButton';
@@ -722,37 +720,12 @@ export class AgentDashboard extends ItemView {
         const allow = btns.createEl('button', { text: !!pendingInfo && isHostExecPermission(pendingInfo.toolName) ? 'Allow once' : 'Allow', cls: 'ct-permission-btn ct-permission-allow' });
         allow.addEventListener('click', (e) => { e.stopPropagation(); this.manager.resolvePermission(thread.id, true); });
 
-        const hostExecPrefix = hostExecAlwaysAllowOffer(pendingInfo, hostExecState(this.plugin.managedPolicy?.peek()).allowAlways);
-        if (hostExecPrefix) {
-          const alwaysPrefix = btns.createEl('button', { text: `Always allow \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' });
-          alwaysPrefix.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            if (addHostExecPrefix(this.plugin.settings, hostExecPrefix)) await this.plugin.saveSettings();
-            this.manager.resolvePermission(thread.id, true);
-          });
-        }
-
-        if (!pendingInfo || canAlwaysAllow(pendingInfo.toolName)) {
-          const always = btns.createEl('button', { text: 'Always Allow', cls: 'ct-permission-btn ct-permission-always' });
-          always.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            if (pendingInfo) {
-              if (recordAlwaysAllow(this.plugin.settings, pendingInfo.toolName, this.manager.getRemoteScope(thread.id))) await this.plugin.saveSettings();
-            }
-            this.manager.resolvePermission(thread.id, true);
-          });
-        }
-
-        if (pendingInfo && canAllowForSession(pendingInfo.toolName)
-          && (!isHostExecPermission(pendingInfo.toolName) || hostExecState(this.plugin.managedPolicy?.peek()).allowAlways)) {
-          const tool = pendingInfo.toolName;
-          const session = btns.createEl('button', { text: sessionAllowLabel(tool), cls: 'ct-permission-btn ct-permission-always ct-permission-session' });
-          session.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.manager.allowToolForSession(thread.id, tool);
-            this.manager.resolvePermission(thread.id, true);
-          });
-        }
+        appendAlwaysControl(btns, buildAlwaysChoices(pendingInfo, thread.id, {
+          manager: this.manager,
+          getSettings: () => this.plugin.settings,
+          saveSettings: () => this.plugin.saveSettings(),
+          hostExecAllowAlways: hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
+        }), () => true, () => this.manager.resolvePermission(thread.id, true));
       }
     } else {
       activityEl.setText(this.getActivityText(thread, state));

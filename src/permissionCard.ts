@@ -9,7 +9,7 @@
 import type { ThreadManager } from './ThreadManager';
 import { canAlwaysAllow, isHostExecPermission, summarizePermissionDetail } from './permissionDetail';
 import { recordAlwaysAllow, type AlwaysAllowSettings } from './remoteAlwaysAllow';
-import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
+import { canAllowForSession } from './sessionAllow';
 import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 
 export { summarizePermissionDetail };
@@ -60,7 +60,7 @@ export function appendPermissionButtons(
   pendingInfo: PendingPermissionInfo,
   deps: PermissionButtonDeps,
 ): void {
-  const { manager, saveSettings, guard } = deps;
+  const { manager, guard } = deps;
   const snapshot = pendingInfo;
   const stillPending = (): boolean => !guard || samePermissionPrompt(snapshot, guard.getPending(), true);
   /** Guarded: a stale card does nothing and refreshes; otherwise the card goes busy. Unguarded: always proceeds. */
@@ -82,37 +82,105 @@ export function appendPermissionButtons(
   deny.addEventListener('click', (e) => { e.stopPropagation(); if (begin()) resolve(false); });
   const allow = btns.createEl('button', { text: !!pendingInfo && isHostExecPermission(pendingInfo.toolName) ? 'Allow once' : 'Allow', cls: 'ct-permission-btn ct-permission-allow' });
   allow.addEventListener('click', (e) => { e.stopPropagation(); if (begin()) resolve(true); });
-  const hostExecPrefix = hostExecAlwaysAllowOffer(pendingInfo, deps.hostExecAllowAlways);
-  if (hostExecPrefix) {
-    const alwaysPrefix = btns.createEl('button', { text: `Always \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' });
-    alwaysPrefix.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!begin()) return;
-      if (addHostExecPrefix(deps.getSettings(), hostExecPrefix)) await saveSettings();
-      resolve(true);
+  appendAlwaysControl(btns, buildAlwaysChoices(pendingInfo, threadId, deps), begin, () => resolve(true));
+}
+
+/** One way to approve "from now on". `run` records the standing approval; the caller then allows the pending call. */
+export interface AlwaysChoice {
+  label: string;
+  /** Second, muted line in the menu: what exactly is remembered and for how long. */
+  hint: string;
+  /** Button text when this is the only choice (no menu). */
+  soloLabel: string;
+  run(): void | Promise<void>;
+}
+
+export interface AlwaysChoiceDeps {
+  manager: Pick<ThreadManager, 'getRemoteScope' | 'allowToolForSession'>;
+  getSettings(): AlwaysAllowSettings & { hostExecAlwaysAllowedPrefixes: string[] };
+  saveSettings(): Promise<void>;
+  /** hostExecState(managedPolicy.peek()).allowAlways */
+  hostExecAllowAlways: boolean;
+}
+
+/**
+ * Everything "Always" can mean for this request, safest first: this thread only (in memory), a saved command prefix
+ * (host_exec), every session (saved tool approval). Shared by every approval surface so they cannot drift.
+ */
+export function buildAlwaysChoices(
+  pending: PendingPermissionInfo,
+  threadId: string,
+  deps: AlwaysChoiceDeps,
+): AlwaysChoice[] {
+  const choices: AlwaysChoice[] = [];
+  if (pending && canAllowForSession(pending.toolName) && (!isHostExecPermission(pending.toolName) || deps.hostExecAllowAlways)) {
+    const tool = pending.toolName;
+    choices.push({
+      label: 'This session',
+      hint: isHostExecPermission(tool) ? 'Any command, this thread only' : 'This thread only, until reload',
+      soloLabel: 'This session',
+      run: () => { deps.manager.allowToolForSession(threadId, tool); },
     });
   }
-  if (!pendingInfo || canAlwaysAllow(pendingInfo.toolName)) {
-    const always = btns.createEl('button', { text: 'Always', cls: 'ct-permission-btn ct-permission-always' });
-    always.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!begin()) return;
-      if (pendingInfo) {
-        if (recordAlwaysAllow(deps.getSettings(), pendingInfo.toolName, manager.getRemoteScope(threadId))) await saveSettings();
-      }
-      resolve(true);
+  const prefix = hostExecAlwaysAllowOffer(pending, deps.hostExecAllowAlways);
+  if (prefix) {
+    choices.push({
+      label: `\`${prefix}\``,
+      hint: 'Saved, this command only',
+      soloLabel: `Always \`${prefix}\``,
+      run: async () => { if (addHostExecPrefix(deps.getSettings(), prefix)) await deps.saveSettings(); },
     });
   }
-  // "Always this session": in memory, this thread only. Unlike Always it also covers host_exec (any command), so it
-  // follows the managed-policy `allowAlways` switch there.
-  if (pendingInfo && canAllowForSession(pendingInfo.toolName) && (!isHostExecPermission(pendingInfo.toolName) || deps.hostExecAllowAlways)) {
-    const tool = pendingInfo.toolName;
-    const session = btns.createEl('button', { text: sessionAllowLabel(tool), cls: 'ct-permission-btn ct-permission-always ct-permission-session' });
-    session.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!begin()) return;
-      manager.allowToolForSession(threadId, tool);
-      resolve(true);
+  if (!pending || canAlwaysAllow(pending.toolName)) {
+    choices.push({
+      label: 'Every session',
+      hint: 'Saved in settings',
+      soloLabel: 'Always',
+      run: async () => {
+        if (pending && recordAlwaysAllow(deps.getSettings(), pending.toolName, deps.manager.getRemoteScope(threadId))) await deps.saveSettings();
+      },
     });
+  }
+  return choices;
+}
+
+/**
+ * One compact control instead of a button per choice: a lone choice is a plain button; several collapse into
+ * `Always ▾`, whose list opens inline (a full-width row inside the same wrapping action row, so it can never be
+ * clipped by a narrow card or tray). `begin` is the surface's busy/stale guard; `allow` approves the pending call.
+ */
+export function appendAlwaysControl(
+  btns: HTMLElement,
+  choices: AlwaysChoice[],
+  begin: () => boolean,
+  allow: () => void,
+): void {
+  if (choices.length === 0) return;
+  const pick = async (c: AlwaysChoice): Promise<void> => {
+    if (!begin()) return;
+    await c.run();
+    allow();
+  };
+  if (choices.length === 1) {
+    const only = btns.createEl('button', { text: choices[0].soloLabel, cls: 'ct-permission-btn ct-permission-always' });
+    only.addEventListener('click', (e) => { e.stopPropagation(); void pick(choices[0]); });
+    return;
+  }
+  // display:contents: toggle and list are flex children of the action row, yet one element a surface can remove or hide.
+  const group = btns.createDiv({ cls: 'ct-permission-always-group' });
+  const toggle = group.createEl('button', {
+    text: 'Always \u25BE', cls: 'ct-permission-btn ct-permission-always',
+    attr: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+  });
+  const menu = group.createDiv({ cls: 'ct-permission-always-menu', attr: { role: 'menu' } });
+  menu.hidden = true;
+  const setOpen = (open: boolean): void => { menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); };
+  toggle.addEventListener('click', (e) => { e.stopPropagation(); setOpen(menu.hidden); });
+  group.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { setOpen(false); toggle.focus(); } });
+  for (const c of choices) {
+    const item = menu.createEl('button', { cls: 'ct-permission-choice', attr: { type: 'button', role: 'menuitem' } });
+    item.createSpan({ cls: 'ct-permission-choice-label', text: c.label });
+    item.createSpan({ cls: 'ct-permission-choice-hint', text: c.hint });
+    item.addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); void pick(c); });
   }
 }

@@ -4,7 +4,7 @@
  * "Always for this session": in-memory, per-thread approval that also covers host_exec.
  */
 import { describe, it, expect } from 'vitest';
-import { SessionAllowStore, canAllowForSession, sessionAllowLabel } from '../../src/sessionAllow';
+import { SessionAllowStore, canAllowForSession } from '../../src/sessionAllow';
 import { ThreadManager } from '../../src/ThreadManager';
 import { DEFAULT_SETTINGS } from '../../src/types';
 
@@ -40,11 +40,6 @@ describe('SessionAllowStore', () => {
     const s = new SessionAllowStore();
     s.add('a', 'mcp__claude_threads__vault_search');
     expect(s.has('a', 'Agent Threads: vault_search')).toBe(true);
-  });
-
-  it('labels host_exec as covering any command', () => {
-    expect(sessionAllowLabel('mcp__claude_threads__host_exec')).toMatch(/any command/);
-    expect(sessionAllowLabel('Edit')).toBe('Always this session');
   });
 });
 

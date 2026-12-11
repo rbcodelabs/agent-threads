@@ -10,7 +10,7 @@
  * `sync_resolve_conflict` stays per-call: what it approves is the specific resolution, which a blanket grant can't
  * describe. Pure: no Obsidian/Node deps.
  */
-import { isHostExecPermission, isToolInAllowedList } from './toolNameUtils';
+import { isToolInAllowedList } from './toolNameUtils';
 
 /** Tools whose approval is about the specific input, so it is never remembered, even for a session. */
 export function canAllowForSession(toolName: string): boolean {
@@ -41,9 +41,4 @@ export class SessionAllowStore {
   }
 
   clear(threadId: string): void { this.byThread.delete(threadId); }
-}
-
-/** Label for the card button: host_exec says what it really grants. */
-export function sessionAllowLabel(toolName: string): string {
-  return isHostExecPermission(toolName) ? 'Always this session (any command)' : 'Always this session';
 }

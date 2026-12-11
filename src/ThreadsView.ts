@@ -17,9 +17,9 @@ import {
   type SettingsPopoverModel,
 } from './composerPopovers';
 import { forkBlockedReason } from './remote/threadLocation';
-import { canAlwaysAllow, parsePermissionDetail } from './permissionDetail';
-import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
-import { isPermissionPreApprovedForThread, recordAlwaysAllow } from './remoteAlwaysAllow';
+import { parsePermissionDetail } from './permissionDetail';
+import { appendAlwaysControl, buildAlwaysChoices } from './permissionCard';
+import { isPermissionPreApprovedForThread } from './remoteAlwaysAllow';
 import { contributionApprovalPredicate } from './contributedToolApproval';
 import type { ViewStateResult } from 'obsidian';
 import { renderMarkdown as renderSharedMarkdown, renderMessage, renderToolResultImages, linkifyUrls, ToolCallRenderer, createThreadLinkHost, type MessageRenderHost } from './messageRenderer';
@@ -48,7 +48,6 @@ import type ClaudeThreadsPlugin from './main';
 import { isDefaultThreadTitle } from './thread-title-utils';
 import { formatToolName } from './ClaudeSession';
 import { isHostExecPermission, normalizeToolCallStyle, type ToolPathContext } from './toolNameUtils';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 import { applyToolCallStyleClass, refreshToolRowByUseId } from './toolCallDom';
 import { MAIN_WINDOW_ROWS, computeWindowStart } from './messageWindow';
 import { groupToolRuns, liveToolGroupKey, mergeAdjacentToolOnlyMessages, isBrowserTool } from './toolNameUtils';
@@ -4910,37 +4909,19 @@ export class ThreadsView extends ItemView {
     this.renderPermissionDetail(body, detail);
 
     const actions = card.createDiv('ct-permission-actions');
-    const hostExecPrefix = hostExecAlwaysAllowOffer({ toolName, detail }, hostExecState(this.plugin.managedPolicy?.peek()).allowAlways);
     actions.createEl('button', { text: 'Deny', cls: 'ct-permission-btn ct-permission-deny' })
       .addEventListener('click', () => done(false));
     actions.createEl('button', { text: isHostExecPermission(toolName) ? 'Allow once' : 'Allow', cls: 'ct-permission-btn ct-permission-allow' })
       .addEventListener('click', () => done(true));
-    if (hostExecPrefix) {
-      // Scoped to a command prefix; never adds host_exec to alwaysAllowedTools.
-      actions.createEl('button', { text: `Always allow \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' })
-        .addEventListener('click', async () => {
-          if (addHostExecPrefix(this.plugin.settings, hostExecPrefix)) await this.plugin.saveSettings();
-          done(true);
-        });
-    }
-    if (canAlwaysAllow(toolName)) {
-      // Stored under this thread's daemon when remote, so it cannot leak to local threads or other daemons.
-      const scope = this.activeThreadId ? this.manager.getRemoteScope(this.activeThreadId) : null;
-      actions.createEl('button', { text: 'Always Allow', cls: 'ct-permission-btn ct-permission-always' })
-        .addEventListener('click', async () => {
-          if (recordAlwaysAllow(this.plugin.settings, toolName, scope)) await this.plugin.saveSettings();
-          done(true);
-        });
-    }
-    // In memory, this thread only; also offered for host_exec (any command) unless managed policy forbids Always.
-    if (this.activeThreadId && canAllowForSession(toolName)
-      && (!isHostExecPermission(toolName) || hostExecState(this.plugin.managedPolicy?.peek()).allowAlways)) {
-      const threadId = this.activeThreadId;
-      actions.createEl('button', { text: sessionAllowLabel(toolName), cls: 'ct-permission-btn ct-permission-always ct-permission-session' })
-        .addEventListener('click', () => {
-          this.manager.allowToolForSession(threadId, toolName);
-          done(true);
-        });
+    // One "Always" control (this thread / saved prefix / every session); a remote thread's saved approval is scoped to its daemon.
+    const threadId = this.activeThreadId;
+    if (threadId) {
+      appendAlwaysControl(actions, buildAlwaysChoices({ toolName, detail }, threadId, {
+        manager: this.manager,
+        getSettings: () => this.plugin.settings,
+        saveSettings: () => this.plugin.saveSettings(),
+        hostExecAllowAlways: hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
+      }), () => true, () => done(true));
     }
 
     return card;
