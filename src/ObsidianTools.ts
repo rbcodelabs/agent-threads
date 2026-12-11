@@ -477,6 +477,9 @@ export function harnessTextFromToolContent(content: readonly ToolResultContentBl
     .join('\n');
 }
 
+/** Built-in tools the remote proxy must not defer behind ToolSearch (they are alwaysLoad in-process too). */
+const ALWAYS_LOAD_BUILTIN_NAMES: ReadonlySet<string> = new Set(['host_exec']);
+
 /**
  * Adapts built-in MCP definitions to host-native tool calls.
  *
@@ -520,7 +523,7 @@ export function toHarnessDynamicTools(
     description: toolDefinition.description,
     inputSchema: z.toJSONSchema(z.object(toolDefinition.inputSchema)) as Record<string, unknown>,
     requiresApproval: !readOnlyToolNames.has(toolDefinition.name),
-    ...(contributedAlwaysLoadNames.includes(toolDefinition.name) ? { alwaysLoad: true } : {}),
+    ...(contributedAlwaysLoadNames.includes(toolDefinition.name) || ALWAYS_LOAD_BUILTIN_NAMES.has(toolDefinition.name) ? { alwaysLoad: true } : {}),
     async invoke(args: Record<string, unknown>) {
       try {
         const result = await toolDefinition.handler(args as never, {});

@@ -131,6 +131,8 @@ export function createMiscTools(port: MiscToolsPort): Record<string, ToolDef> {
         ...(!result.success ? { isError: true } : {}),
       };
     },
+    // Preloaded rather than deferred behind ToolSearch; approval is unchanged (every call still prompts).
+    { alwaysLoad: true },
   ) : undefined;
 
   const boundRequestSecret = tool(
