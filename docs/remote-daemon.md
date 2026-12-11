@@ -147,7 +147,7 @@ that write, schedule or touch secrets are off for every daemon unless you switch
 `browser_navigate` forwards `localhost` URLs of a server the agent started in the container to a loopback port on this
 Mac (relay through `container exec`, loopback only), so the page opens; start such servers in the background.
 
-**Always allow a command prefix (`host_exec`).** For a simple command the card also offers **Always allow `<prefix>`**:
+**Always allow a command prefix (`host_exec`).** The card's **Always ▾** control opens a short list: **This session** (any command, this thread only, held in memory until reload), **`<prefix>`** (saved) when the command is simple, and **Every session** for ordinary tools (not `host_exec`). For a simple command the list offers **`<prefix>`**:
 the program (`ls`, `brew`), or program plus subcommand for `npm`, `pnpm`, `yarn`, `git` and `cargo` (`git status`,
 `npm test`, `npm run build`). Later `host_exec` calls whose command splits into the same leading tokens run on this Mac
 without a card; matching is on whole tokens, so `git status` covers `git status -sb` but not `git push`, `git-lfs` or
