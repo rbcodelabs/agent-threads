@@ -55,6 +55,7 @@ describe('ThreadManager session grants', () => {
     void m.requestToolApproval('other', 'Edit', '{}');
     expect(m.hasPendingPermission('other')).toBe(true);
     void m.requestToolApproval('t', 'Write', '{}');
+    await flush();
     expect(m.hasPendingPermission('t')).toBe(true);
   });
 

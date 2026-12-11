@@ -56,7 +56,7 @@ export interface OrchestratorDockDeps {
   manager: Pick<ThreadManager,
     'getThread' | 'isRunning' | 'hasPendingPermission' | 'hasPendingQuestion' | 'hasPendingPlan'
     | 'hasActiveBackgroundTasks' | 'sendMessage' | 'subscribe' | 'interrupt' | 'getQueuedMessages'
-    | 'removeQueuedMessageAt' | 'getThreadActivity' | 'getPendingPermission' | 'resolvePermission' | 'getRemoteScope'>
+    | 'removeQueuedMessageAt' | 'getThreadActivity' | 'getPendingPermission' | 'resolvePermission' | 'getRemoteScope' | 'allowToolForSession'>
     & { dismissDecisions?: (threadId: string) => boolean };
   /** Board threads (the host applies its own filter, e.g. isKanbanThread): the source of total/running/attention. */
   listThreads(): Thread[];

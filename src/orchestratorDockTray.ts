@@ -36,7 +36,7 @@ export interface TrayDeps {
    * ...ByRequestId variant is the relay client's path for mobile clients, not a card path). getPendingPermission feeds
    * the stale-click guard.
    */
-  manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope' | 'getPendingPermission'>;
+  manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope' | 'getPendingPermission' | 'allowToolForSession'>;
   permissionCard?: Omit<PermissionButtonDeps, 'manager' | 'hostExecAllowAlways'> & { hostExecAllowAlways(): boolean };
   openThread(threadId: string): void;
   /** Polite screen-reader text for cards that arrived after the tray was first shown. */
@@ -241,6 +241,11 @@ export class DockTray {
       review.addEventListener('click', (e) => { e.stopPropagation(); this.deps.openThread(threadId); });
       for (const btn of Array.from(actions.querySelectorAll('button.ct-permission-btn'))) {
         btn.setAttribute('aria-label', `${btn.textContent ?? ''} ${toolLabel} for ${item.title}`);
+      }
+      for (const choiceBtn of Array.from(actions.querySelectorAll('button.ct-permission-choice'))) {
+        const label = choiceBtn.querySelector('.ct-permission-choice-label')?.textContent ?? '';
+        const hint = choiceBtn.querySelector('.ct-permission-choice-hint')?.textContent ?? '';
+        choiceBtn.setAttribute('aria-label', `Always ${label} (${hint}): ${toolLabel} for ${item.title}`);
       }
       return li;
     }

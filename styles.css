@@ -3971,6 +3971,7 @@
 
 /* "Always" control: one button, choices open inline in the wrapping action row (never a floating popup, so a narrow card or tray cannot clip it). */
 .ct-permission-always-group { display: contents; }
+.ct-permission-always-group[hidden] { display: none; } /* the tray hides it in compact mode; display:contents would otherwise beat [hidden] */
 .ct-permission-always-menu {
   flex: 1 1 100%;
   display: flex;
