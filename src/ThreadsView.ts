@@ -18,6 +18,7 @@ import {
 } from './composerPopovers';
 import { forkBlockedReason } from './remote/threadLocation';
 import { canAlwaysAllow, parsePermissionDetail } from './permissionDetail';
+import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
 import { isPermissionPreApprovedForThread, recordAlwaysAllow } from './remoteAlwaysAllow';
 import { contributionApprovalPredicate } from './contributedToolApproval';
 import type { ViewStateResult } from 'obsidian';
@@ -4928,6 +4929,16 @@ export class ThreadsView extends ItemView {
       actions.createEl('button', { text: 'Always Allow', cls: 'ct-permission-btn ct-permission-always' })
         .addEventListener('click', async () => {
           if (recordAlwaysAllow(this.plugin.settings, toolName, scope)) await this.plugin.saveSettings();
+          done(true);
+        });
+    }
+    // In memory, this thread only; also offered for host_exec (any command) unless managed policy forbids Always.
+    if (this.activeThreadId && canAllowForSession(toolName)
+      && (!isHostExecPermission(toolName) || hostExecState(this.plugin.managedPolicy?.peek()).allowAlways)) {
+      const threadId = this.activeThreadId;
+      actions.createEl('button', { text: sessionAllowLabel(toolName), cls: 'ct-permission-btn ct-permission-always ct-permission-session' })
+        .addEventListener('click', () => {
+          this.manager.allowToolForSession(threadId, toolName);
           done(true);
         });
     }

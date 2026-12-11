@@ -12,6 +12,8 @@ import { PeerSkillRegistry } from './PeerSkills';
 import { mergeDisallowedTools } from './toolRestrictions';
 import { type SessionCallbacks, type TaskTrackerEvent } from './ThreadSession';
 import { createHarnessSession } from './HarnessFactory';
+import { SessionAllowStore } from './sessionAllow';
+import { isHostExecPermission } from './toolNameUtils';
 import { assertLaunchAllowed, policyTargetOfThread, type LaunchPolicy, evaluateLaunch, hostExecState, type HostExecPolicyAccess, type ManagedPolicySource, type PolicyDecision, type PolicyTarget } from './managedPolicy';
 import type { RemoteDaemonResolver } from './remote/DaemonRegistry';
 import type { RemoteSessionDeps } from './remote/RemoteHarnessSession';
@@ -1210,6 +1212,7 @@ export class ThreadManager {
       this.deleteSession(id);
     }
     this.cancelPendingGoalContext(id);
+    this.sessionAllow.clear(id);
     this.pendingToolResultImages.delete(id);
     this.activeBgTasks.delete(id);
     this.pendingUserMessageIds.delete(id);
@@ -1733,6 +1736,9 @@ export class ThreadManager {
     const prompt = async (): Promise<boolean> => {
       // Re-check: the session may have been replaced while we were queued.
       if (!isCurrent()) return false;
+      // Checked here, at the front of the queue, so prompts queued behind the click that granted it are covered too.
+      const granted = this.sessionGrantApplies(threadId, toolName);
+      if (granted === true || (granted !== false && await granted)) return true;
       return this.promptPermission(threadId, toolName, detail);
     };
     const previous = this.permissionQueue.get(threadId);
@@ -1743,6 +1749,31 @@ export class ThreadManager {
       if (this.permissionQueue.get(threadId) === tail) this.permissionQueue.delete(threadId);
     });
     return result;
+  }
+
+  /** "Always for this session": in-memory, per thread, never persisted. See sessionAllow.ts. */
+  private readonly sessionAllow = new SessionAllowStore();
+
+  /** Grants `toolName` for the rest of this thread (host_exec included). False when it is not allowable or already granted. */
+  allowToolForSession(threadId: string, toolName: string): boolean {
+    return this.sessionAllow.add(threadId, toolName);
+  }
+
+  getSessionAllowedTools(threadId: string): string[] { return this.sessionAllow.list(threadId); }
+
+  revokeSessionAllowances(threadId: string): void { this.sessionAllow.clear(threadId); }
+
+  /**
+   * True when a prompt can be answered from a session grant. host_exec re-reads the managed policy each time, so an
+   * administrator who turns `allowAlways` off ends a standing grant at once (fail open on read errors, like the card).
+   */
+  private sessionGrantApplies(threadId: string, toolName: string): boolean | Promise<boolean> {
+    if (!this.sessionAllow.has(threadId, toolName)) return false;
+    if (!isHostExecPermission(toolName)) return true;
+    // Only host_exec awaits; every other prompt keeps starting synchronously (state visible to callers right away).
+    return (async () => {
+      try { return hostExecState(await this.managedPolicy?.read()).allowAlways; } catch { return true; }
+    })();
   }
 
   hasPendingPermission(threadId: string): boolean {

@@ -9,12 +9,13 @@
 import type { ThreadManager } from './ThreadManager';
 import { canAlwaysAllow, isHostExecPermission, summarizePermissionDetail } from './permissionDetail';
 import { recordAlwaysAllow, type AlwaysAllowSettings } from './remoteAlwaysAllow';
+import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
 import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 
 export { summarizePermissionDetail };
 
 export interface PermissionButtonDeps {
-  manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope'>;
+  manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope' | 'allowToolForSession'>;
   /** Read at click time, not build time: the settings object may be replaced after the buttons are built. */
   getSettings(): AlwaysAllowSettings & { hostExecAlwaysAllowedPrefixes: string[] };
   saveSettings(): Promise<void>;
@@ -99,6 +100,18 @@ export function appendPermissionButtons(
       if (pendingInfo) {
         if (recordAlwaysAllow(deps.getSettings(), pendingInfo.toolName, manager.getRemoteScope(threadId))) await saveSettings();
       }
+      resolve(true);
+    });
+  }
+  // "Always this session": in memory, this thread only. Unlike Always it also covers host_exec (any command), so it
+  // follows the managed-policy `allowAlways` switch there.
+  if (pendingInfo && canAllowForSession(pendingInfo.toolName) && (!isHostExecPermission(pendingInfo.toolName) || deps.hostExecAllowAlways)) {
+    const tool = pendingInfo.toolName;
+    const session = btns.createEl('button', { text: sessionAllowLabel(tool), cls: 'ct-permission-btn ct-permission-always ct-permission-session' });
+    session.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!begin()) return;
+      manager.allowToolForSession(threadId, tool);
       resolve(true);
     });
   }

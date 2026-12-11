@@ -14,6 +14,7 @@ function setup(pending: { toolName: string; detail: string } | undefined, over: 
   const manager = {
     resolvePermission: vi.fn((_id: string, allow: boolean) => { order.push(`resolve:${allow}`); }),
     getRemoteScope: vi.fn(() => over.remote ?? null),
+    allowToolForSession: vi.fn((_id: string, _tool: string) => { order.push('session'); return true; }),
   };
   const settings = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] } as {
     alwaysAllowedTools: string[]; hostExecAlwaysAllowedPrefixes: string[]; remoteAlwaysAllowedTools?: Record<string, string[]>;
@@ -30,7 +31,7 @@ describe('appendPermissionButtons', () => {
   it('appends into the given container and returns nothing', () => {
     const { el, btns } = setup({ toolName: 'Edit', detail: '{}' });
     expect(el.children).toHaveLength(btns.length);
-    expect(btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
+    expect(btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always', 'Always this session']);
   });
 
   it('calls manager.resolvePermission(threadId, allow) exactly', async () => {
@@ -175,5 +176,30 @@ describe('appendPermissionButtons with a guard', () => {
     const { btns, manager } = setup({ toolName: 'Edit', detail: '{}' });
     btns[1].click();
     expect(manager.resolvePermission).toHaveBeenCalledWith('thread-1', true);
+  });
+});
+
+describe('Always this session', () => {
+  it('grants on the manager (not settings), then resolves', async () => {
+    const { btns, manager, settings, saveSettings, order } = setup({ toolName: 'Edit', detail: '{}' });
+    expect(btns[3].textContent).toBe('Always this session');
+    btns[3].click();
+    await flush();
+    expect(manager.allowToolForSession).toHaveBeenCalledWith('thread-1', 'Edit');
+    expect(settings.alwaysAllowedTools).toEqual([]);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(order).toEqual(['session', 'resolve:true']);
+  });
+
+  it('is offered for host_exec, withdrawn when managed policy forbids always-allow, never for sync_resolve_conflict', () => {
+    const he = { toolName: 'mcp__claude_threads__host_exec', detail: '{"command":"rm -rf x"}' };
+    expect(setup(he).btns.map((b) => b.textContent)).toContain('Always this session (any command)');
+    expect(setup(he, { allowAlways: false }).btns.map((b) => b.textContent)).not.toContain('Always this session (any command)');
+    expect(setup({ toolName: 'mcp__claude_threads__sync_resolve_conflict', detail: '{}' }).btns.map((b) => b.textContent))
+      .toEqual(['Deny', 'Allow']);
+  });
+
+  it('is not offered with no pending info', () => {
+    expect(setup(undefined).btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
   });
 });

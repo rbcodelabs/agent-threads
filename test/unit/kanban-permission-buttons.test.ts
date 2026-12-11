@@ -41,6 +41,7 @@ function setup(opts: { pending: Pending; remote?: { daemonId: string }; allowAlw
     getPendingPermission: () => opts.pending,
     getPendingQuestionResolver: () => undefined,
     getRemoteScope: () => opts.remote ?? null,
+    allowToolForSession: () => true,
     subscribe: () => () => {},
     resolvePermission: vi.fn((_id: string, allow: boolean) => { calls.push(`resolve:${allow}`); }),
   };
@@ -154,6 +155,7 @@ describe('Kanban card permission buttons', () => {
       ['Deny', 'ct-permission-btn ct-permission-deny'],
       ['Allow once', 'ct-permission-btn ct-permission-allow'],
       ['Always `npm test`', 'ct-permission-btn ct-permission-always'],
+      ['Always this session (any command)', 'ct-permission-btn ct-permission-always ct-permission-session'],
     ]);
     buttons(actions)[2].click();
     await flush();
@@ -167,8 +169,8 @@ describe('Kanban card permission buttons', () => {
     expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once']);
   });
 
-  it('host_exec with an unscopable command offers only Deny / Allow once', () => {
+  it('host_exec with an unscopable command offers no prefix Always, only the session grant', () => {
     const { actions } = setup({ pending: HOST_EXEC('rm -rf /tmp/x') });
-    expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once']);
+    expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once', 'Always this session (any command)']);
   });
 });

@@ -4,6 +4,7 @@ import type { ThreadManager, ThreadEvent } from './ThreadManager';
 import type { Thread } from './types';
 import { formatToolName } from './ClaudeSession';
 import { canAlwaysAllow, summarizePermissionDetail, isHostExecPermission } from './permissionDetail';
+import { canAllowForSession, sessionAllowLabel } from './sessionAllow';
 import { recordAlwaysAllow } from './remoteAlwaysAllow';
 import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 import { hostExecState } from './managedPolicy';
@@ -738,6 +739,17 @@ export class AgentDashboard extends ItemView {
             if (pendingInfo) {
               if (recordAlwaysAllow(this.plugin.settings, pendingInfo.toolName, this.manager.getRemoteScope(thread.id))) await this.plugin.saveSettings();
             }
+            this.manager.resolvePermission(thread.id, true);
+          });
+        }
+
+        if (pendingInfo && canAllowForSession(pendingInfo.toolName)
+          && (!isHostExecPermission(pendingInfo.toolName) || hostExecState(this.plugin.managedPolicy?.peek()).allowAlways)) {
+          const tool = pendingInfo.toolName;
+          const session = btns.createEl('button', { text: sessionAllowLabel(tool), cls: 'ct-permission-btn ct-permission-always ct-permission-session' });
+          session.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.manager.allowToolForSession(thread.id, tool);
             this.manager.resolvePermission(thread.id, true);
           });
         }

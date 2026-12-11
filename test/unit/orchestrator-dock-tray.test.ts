@@ -58,6 +58,7 @@ function setup(opts: { specs?: Spec[]; mode?: 'pill' | 'orb'; permissionCard?: b
     sendMessage: vi.fn(async () => {}),
     getPendingPermission: vi.fn((id: string) => perms.get(id)),
     getRemoteScope: vi.fn(() => (opts.remote ? { daemonId: 'd1' } : null)),
+    allowToolForSession: vi.fn(() => true),
     // Real manager: the resolver settles the prompt; promptPermission's finally emits permission_resolved.
     resolvePermission: vi.fn((id: string) => { perms.delete(id); emit(id, 'permission_resolved'); }),
     subscribe: vi.fn((l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; }),
@@ -188,12 +189,12 @@ describe('permission cards reuse the board buttons', () => {
     expect(card.querySelector('.ct-orch-tray-name')!.textContent).toBe('Deploy curation');
     expect(card.querySelector('.ct-agents-permission-tool')!.textContent).toBe('Bash');
     expect(card.querySelector('.ct-agents-permission-detail')!.textContent).toBe('npm run deploy --prod');
-    expect([...card.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
+    expect([...card.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always', 'Always this session']);
   });
 
   it('host_exec: Allow once + Always `prefix` (the shared helper\'s variants)', () => {
     const t = setup({ specs: [{ id: 'h', title: 'Remote job', kind: 'permission', tool: 'mcp__claude_threads__host_exec', detail: HOST_EXEC_DETAIL }] });
-    expect([...t.card('h')!.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow once', 'Always `git status`']);
+    expect([...t.card('h')!.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow once', 'Always `git status`', 'Always this session (any command)']);
   });
 
   it('Deny / Allow call manager.resolvePermission(threadId, allow) and nothing else', async () => {
@@ -555,7 +556,7 @@ describe('long details are never approved blind', () => {
 
   it('a short detail still has the full button set and a title with the full text', () => {
     const t = setup();
-    expect([...t.card('p')!.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
+    expect([...t.card('p')!.querySelectorAll('.ct-permission-btn')].map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always', 'Always this session']);
     expect(t.card('p')!.querySelector('.ct-orch-tray-detail')!.getAttribute('title')).toBe('npm run deploy --prod');
   });
 });
@@ -787,11 +788,11 @@ describe('"never approved blind" covers hidden FIELDS, not only length (review: 
 
   it('a single short command is still approvable inline (Deny / Allow / Always)', () => {
     const t = setup({ specs: spec(JSON.stringify({ command: 'ls -la' })) });
-    expect(names(t)).toEqual(['Deny', 'Allow', 'Always']);
+    expect(names(t)).toEqual(['Deny', 'Allow', 'Always', 'Always this session']);
   });
 
   it('non-JSON text: approvable only when fully shown', () => {
-    expect(names(setup({ specs: spec('npm run deploy --prod') }))).toEqual(['Deny', 'Allow', 'Always']);
+    expect(names(setup({ specs: spec('npm run deploy --prod') }))).toEqual(['Deny', 'Allow', 'Always', 'Always this session']);
     expect(names(setup({ specs: spec('q'.repeat(300)) }))).toEqual(['Deny', 'Review in thread']);
     expect(names(setup({ specs: spec('first line\nsecond line') }))).toEqual(['Deny', 'Review in thread']); // multi-line plain text can hide lines when flattened
   });
@@ -799,7 +800,7 @@ describe('"never approved blind" covers hidden FIELDS, not only length (review: 
   it('host_exec: command only keeps Allow once / Always `prefix`; an extra field does not', () => {
     const only = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'git status' })}`;
     const more = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'git status', cwd: '/etc' })}`;
-    expect(names(setup({ specs: spec(only, 'mcp__claude_threads__host_exec') }))).toEqual(['Deny', 'Allow once', 'Always `git status`']);
+    expect(names(setup({ specs: spec(only, 'mcp__claude_threads__host_exec') }))).toEqual(['Deny', 'Allow once', 'Always `git status`', 'Always this session (any command)']);
     expect(names(setup({ specs: spec(more, 'mcp__claude_threads__host_exec') }))).toEqual(['Deny', 'Review in thread']);
   });
 
