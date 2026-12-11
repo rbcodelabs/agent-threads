@@ -28,7 +28,7 @@ function fullRoster(): string[] {
   const { claude_threads, obsidian } = createClaudeThreadsMcpServers(app, {
     enableOpenUrl: true,
     // The browser tools only close over the browser; none is called here.
-    browser: { canSavePages: true } as never,
+    browser: { canSavePages: true, canRequestHandoff: true } as never,
   });
   return [...names(claude_threads), ...names(obsidian)];
 }

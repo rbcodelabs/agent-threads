@@ -6,8 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TAKEOVER_REQUEST_TTL_SECONDS } from '../../src/browserSession';
 import {
   HANDOFF_CAPTURE_MS,
+  TAKEOVER_REQUEST_TTL_MS,
   HANDOFF_RETURNED_MS,
   LoginHandoffController,
   type LoginHandoffSnapshot,
@@ -562,5 +564,11 @@ describe('LoginHandoffController — agent-initiated take-over request', () => {
     const pending = controller.requestTakeover('thread-1', 'x');
     controller.stop();
     await expect(pending).resolves.toBe('cancelled');
+  });
+});
+
+describe('take-over request TTL', () => {
+  it('the controller and the card agree on how long a request lives', () => {
+    expect(TAKEOVER_REQUEST_TTL_MS).toBe(TAKEOVER_REQUEST_TTL_SECONDS * 1000);
   });
 });

@@ -26,7 +26,6 @@
 
 import type { AgentBrowserPool } from './AgentBrowserPool';
 import type { AgentBrowserGuest, GuestEndReason } from './AgentBrowserGuest';
-import { TAKEOVER_REQUEST_TTL_SECONDS } from '../browserSession';
 import { pngDataUrl } from './agentBrowserImage';
 import {
   AgentBrowserLoginBridge,
@@ -104,7 +103,7 @@ export interface LoginHandoffSnapshot {
 export type HandoffRequestOutcome = 'returned' | 'declined' | 'expired' | 'unavailable' | 'cancelled';
 
 /** How long an agent-initiated request waits for a person to click Take over. */
-export const TAKEOVER_REQUEST_TTL_MS = TAKEOVER_REQUEST_TTL_SECONDS * 1000;
+export const TAKEOVER_REQUEST_TTL_MS = 120_000; // keep in step with TAKEOVER_REQUEST_TTL_SECONDS (browserSession.ts; pinned by a test)
 const MAX_REASON_CHARS = 140;
 
 export interface TakeControlResult {
