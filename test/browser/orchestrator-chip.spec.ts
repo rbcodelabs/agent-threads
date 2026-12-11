@@ -423,7 +423,15 @@ test.describe('orchestrator chip — mobile bottom sheet', () => {
     expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390);
     expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(800 - 8 + 1);
     expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(800 - 16);
-    for (const h of await pop.locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(40);
+    // Visible buttons only: the Always menu's items are laid out at 0px while it is closed. Open it and hold them to 40px too.
+    const heights = () => pop.locator('button:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    for (const h of await heights()) expect(h).toBeGreaterThanOrEqual(40);
+    const toggle = pop.locator('.ct-permission-always').first();
+    if (await toggle.count()) {
+      await toggle.click();
+      for (const h of await heights()) expect(h).toBeGreaterThanOrEqual(40);
+      await toggle.click();
+    }
     await shot(page, 'd-mobile-sheet-dark.png');
     await page.locator('.ct-orch-scrim').click({ position: { x: 20, y: 20 } });
     await expect(pop).toBeHidden();

@@ -3989,6 +3989,8 @@
   gap: 1px;
   width: 100%;
   height: auto;
+  min-height: 40px; /* touch target */
+  justify-content: center;
   padding: 5px 10px;
   border: none;
   border-radius: 0;
