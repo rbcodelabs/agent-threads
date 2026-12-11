@@ -41,6 +41,7 @@ function setup(opts: { pending: Pending; remote?: { daemonId: string }; allowAlw
     getPendingPermission: () => opts.pending,
     getPendingQuestionResolver: () => undefined,
     getRemoteScope: () => opts.remote ?? null,
+    allowToolForSession: () => true,
     subscribe: () => () => {},
     resolvePermission: vi.fn((_id: string, allow: boolean) => { calls.push(`resolve:${allow}`); }),
   };
@@ -71,6 +72,15 @@ function setup(opts: { pending: Pending; remote?: { daemonId: string }; allowAlw
 }
 
 const buttons = (actions: HTMLElement) => Array.from(actions.querySelectorAll('button'));
+/** Menu item by its label (items stay in the DOM while the menu is closed, so a click works directly). */
+const choice = (actions: HTMLElement, label: string): HTMLElement => {
+  const hit = Array.from(actions.querySelectorAll<HTMLElement>('.ct-permission-choice'))
+    .find((b) => b.querySelector('.ct-permission-choice-label')?.textContent === label);
+  if (!hit) throw new Error(`no choice "${label}"`);
+  return hit;
+};
+/** Visible without opening the menu: every button that is not a menu item. */
+const primary = (actions: HTMLElement) => buttons(actions).filter((b) => !b.classList.contains('ct-permission-choice'));
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const HOST_EXEC = (cmd: string) => ({
   toolName: 'mcp__claude_threads__host_exec',
@@ -82,20 +92,21 @@ describe('Kanban card permission buttons', () => {
     const { actions, plugin, settings, calls } = setup({ pending: { toolName: 'Bash', detail: 'ls' } });
     const replacement = { ...settings, alwaysAllowedTools: [] as string[] };
     (plugin as { settings: unknown }).settings = replacement;
-    buttons(actions)[2].click();
+    choice(actions, 'Every session').click();
     await flush();
     expect(replacement.alwaysAllowedTools).toEqual(['Bash']);
     expect(settings.alwaysAllowedTools).toEqual([]);
     expect(calls).toEqual(['save', 'resolve:true']);
   });
 
-  it('renders Deny, Allow, Always with the existing classes for an ordinary tool', () => {
+  it('renders Deny, Allow, Always \u25BE (one compact control) for an ordinary tool', () => {
     const { actions } = setup({ pending: { toolName: 'Bash', detail: 'ls' } });
-    expect(buttons(actions).map((b) => [b.textContent, b.className])).toEqual([
+    expect(primary(actions).map((b) => [b.textContent, b.className])).toEqual([
       ['Deny', 'ct-permission-btn ct-permission-deny'],
       ['Allow', 'ct-permission-btn ct-permission-allow'],
-      ['Always', 'ct-permission-btn ct-permission-always'],
+      ['Always \u25BE', 'ct-permission-btn ct-permission-always'],
     ]);
+    expect(Array.from(actions.querySelectorAll('.ct-permission-choice-label')).map((n) => n.textContent)).toEqual(['This session', 'Every session']);
   });
 
   it('Deny and Allow call manager.resolvePermission(threadId, bool) and never persist', async () => {
@@ -116,7 +127,7 @@ describe('Kanban card permission buttons', () => {
 
   it('Always records a local always-allow, saves, then resolves (in that order)', async () => {
     const { actions, settings, calls } = setup({ pending: { toolName: 'Bash', detail: 'ls' } });
-    buttons(actions)[2].click();
+    choice(actions, 'Every session').click();
     await flush();
     expect(settings.alwaysAllowedTools).toEqual(['Bash']);
     expect(calls).toEqual(['save', 'resolve:true']);
@@ -125,14 +136,14 @@ describe('Kanban card permission buttons', () => {
   it('Always on a repeat tool does not save but still resolves', async () => {
     const { actions, settings, calls } = setup({ pending: { toolName: 'Bash', detail: 'ls' } });
     settings.alwaysAllowedTools.push('Bash');
-    buttons(actions)[2].click();
+    choice(actions, 'Every session').click();
     await flush();
     expect(calls).toEqual(['resolve:true']);
   });
 
   it('Always on a remote thread records into that daemon list only', async () => {
     const { actions, settings, calls } = setup({ pending: { toolName: 'Bash', detail: 'ls' }, remote: { daemonId: 'd1' } });
-    buttons(actions)[2].click();
+    choice(actions, 'Every session').click();
     await flush();
     expect(settings.alwaysAllowedTools).toEqual([]);
     expect(settings.remoteAlwaysAllowedTools).toEqual({ d1: ['Bash'] });
@@ -148,14 +159,15 @@ describe('Kanban card permission buttons', () => {
     expect(calls).toEqual(['resolve:true']);
   });
 
-  it('host_exec: Allow once + Always `prefix`, and no plain Always', async () => {
+  it('host_exec: Allow once + Always menu (This session / `prefix`), and no every-session choice', async () => {
     const { actions, settings, calls } = setup({ pending: HOST_EXEC('npm test') });
-    expect(buttons(actions).map((b) => [b.textContent, b.className])).toEqual([
+    expect(primary(actions).map((b) => [b.textContent, b.className])).toEqual([
       ['Deny', 'ct-permission-btn ct-permission-deny'],
       ['Allow once', 'ct-permission-btn ct-permission-allow'],
-      ['Always `npm test`', 'ct-permission-btn ct-permission-always'],
+      ['Always \u25BE', 'ct-permission-btn ct-permission-always'],
     ]);
-    buttons(actions)[2].click();
+    expect(Array.from(actions.querySelectorAll('.ct-permission-choice-label')).map((n) => n.textContent)).toEqual(['This session', '`npm test`']);
+    choice(actions, '`npm test`').click();
     await flush();
     expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['npm test']);
     expect(settings.alwaysAllowedTools).toEqual([]);
@@ -167,8 +179,8 @@ describe('Kanban card permission buttons', () => {
     expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once']);
   });
 
-  it('host_exec with an unscopable command offers only Deny / Allow once', () => {
+  it('host_exec with an unscopable command offers no prefix Always, only the session grant', () => {
     const { actions } = setup({ pending: HOST_EXEC('rm -rf /tmp/x') });
-    expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once']);
+    expect(buttons(actions).map((b) => b.textContent)).toEqual(['Deny', 'Allow once', 'This session']);
   });
 });

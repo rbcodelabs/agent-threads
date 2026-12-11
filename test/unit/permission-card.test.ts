@@ -14,6 +14,7 @@ function setup(pending: { toolName: string; detail: string } | undefined, over: 
   const manager = {
     resolvePermission: vi.fn((_id: string, allow: boolean) => { order.push(`resolve:${allow}`); }),
     getRemoteScope: vi.fn(() => over.remote ?? null),
+    allowToolForSession: vi.fn((_id: string, _tool: string) => { order.push('session'); return true; }),
   };
   const settings = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] } as {
     alwaysAllowedTools: string[]; hostExecAlwaysAllowedPrefixes: string[]; remoteAlwaysAllowedTools?: Record<string, string[]>;
@@ -25,12 +26,33 @@ function setup(pending: { toolName: string; detail: string } | undefined, over: 
   return { el, manager, settings, saveSettings, order, replaceSettings: (next: typeof settings) => { current = next; }, btns: Array.from(el.querySelectorAll('button')) };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
+/** The menu item whose label is exactly `label` (menu items stay in the DOM while hidden, so a click works directly). */
+const choice = (btns: HTMLButtonElement[], label: string): HTMLButtonElement => {
+  const hit = btns.find((b) => b.querySelector('.ct-permission-choice-label')?.textContent === label);
+  if (!hit) throw new Error(`no choice "${label}"`);
+  return hit;
+};
+/** What the card shows without opening the menu: top-level buttons only. */
+const primary = (el: HTMLElement): string[] =>
+  Array.from(el.querySelectorAll('button')).filter((b) => !b.classList.contains('ct-permission-choice')).map((b) => b.textContent ?? '');
+const choiceLabels = (el: HTMLElement): string[] =>
+  Array.from(el.querySelectorAll('.ct-permission-choice-label')).map((n) => n.textContent ?? '');
 
 describe('appendPermissionButtons', () => {
   it('appends into the given container and returns nothing', () => {
     const { el, btns } = setup({ toolName: 'Edit', detail: '{}' });
-    expect(el.children).toHaveLength(btns.length);
-    expect(btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
+    expect(btns.length).toBeGreaterThan(0);
+    expect(primary(el)).toEqual(['Deny', 'Allow', 'Always \u25BE']);
+    expect(choiceLabels(el)).toEqual(['This session', 'Every session']);
+    // Closed until the toggle is clicked.
+    const toggle = el.querySelector('.ct-permission-always') as HTMLElement;
+    const menu = el.querySelector('.ct-permission-always-menu') as HTMLElement;
+    expect(menu.hidden).toBe(true);
+    toggle.click();
+    expect(menu.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    toggle.click();
+    expect(menu.hidden).toBe(true);
   });
 
   it('calls manager.resolvePermission(threadId, allow) exactly', async () => {
@@ -52,7 +74,7 @@ describe('appendPermissionButtons', () => {
 
   it('Always uses the thread remote scope, persists, then resolves', async () => {
     const { btns, manager, settings, order } = setup({ toolName: 'Edit', detail: '{}' }, { remote: { daemonId: 'd9' } });
-    btns[2].click();
+    choice(btns, 'Every session').click();
     await flush();
     expect(manager.getRemoteScope).toHaveBeenCalledWith('thread-1');
     expect(settings.remoteAlwaysAllowedTools).toEqual({ d9: ['Edit'] });
@@ -61,9 +83,10 @@ describe('appendPermissionButtons', () => {
 
   it('host_exec: Allow once and Always `prefix` (no bare Always); prefix persisted via settings', async () => {
     const detail = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'git status' })}`;
-    const { btns, settings, order } = setup({ toolName: 'mcp__claude_threads__host_exec', detail });
-    expect(btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow once', 'Always `git status`']);
-    btns[2].click();
+    const { el, btns, settings, order } = setup({ toolName: 'mcp__claude_threads__host_exec', detail });
+    expect(primary(el)).toEqual(['Deny', 'Allow once', 'Always \u25BE']);
+    expect(choiceLabels(el)).toEqual(['This session', '`git status`']); // no bare "Every session" for host_exec
+    choice(btns, '`git status`').click();
     await flush();
     expect(settings.hostExecAlwaysAllowedPrefixes).toEqual(['git status']);
     expect(order).toEqual(['save', 'resolve:true']);
@@ -71,15 +94,15 @@ describe('appendPermissionButtons', () => {
 
   it('hostExecAllowAlways=false withholds the prefix offer', () => {
     const detail = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'git status' })}`;
-    const { btns } = setup({ toolName: 'mcp__claude_threads__host_exec', detail }, { allowAlways: false });
-    expect(btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow once']);
+    const { el } = setup({ toolName: 'mcp__claude_threads__host_exec', detail }, { allowAlways: false });
+    expect(primary(el)).toEqual(['Deny', 'Allow once']);
   });
 
   it('reads settings lazily at click time (a replaced settings object is the one mutated)', async () => {
     const { btns, settings, replaceSettings, saveSettings } = setup({ toolName: 'Edit', detail: '{}' });
     const next = { alwaysAllowedTools: [] as string[], hostExecAlwaysAllowedPrefixes: [] as string[] };
     replaceSettings(next);
-    btns[2].click();
+    choice(btns, 'Every session').click();
     await flush();
     expect(next.alwaysAllowedTools).toEqual(['Edit']);
     expect(settings.alwaysAllowedTools).toEqual([]);
@@ -133,7 +156,7 @@ describe('appendPermissionButtons with a guard', () => {
     ] as Info[]) {
       const g = guarded({ toolName: 'Edit', detail: '{}', promptId: 1 });
       g.pending = now;
-      g.btns[0].click(); g.btns[1].click(); g.btns[2].click();
+      g.btns[0].click(); g.btns[1].click(); choice(g.btns, 'Every session').click();
       expect(g.manager.resolvePermission).not.toHaveBeenCalled();
       expect(g.onStale).toHaveBeenCalled();
       expect(g.saveSettings).not.toHaveBeenCalled();
@@ -144,7 +167,7 @@ describe('appendPermissionButtons with a guard', () => {
   it('Always: re-checks AFTER the save await and resolves nothing if the queue advanced', async () => {
     const g = guarded({ toolName: 'Edit', detail: '{}', promptId: 1 });
     g.onSave = () => { g.pending = { toolName: 'Bash', detail: 'rm -rf /', promptId: 2 }; };
-    g.btns[2].click();
+    choice(g.btns, 'Every session').click();
     await flush();
     expect(g.manager.resolvePermission).not.toHaveBeenCalled();
     expect(g.onStale).toHaveBeenCalled();
@@ -155,7 +178,7 @@ describe('appendPermissionButtons with a guard', () => {
     const detail = `Run host_exec for a remote thread: ${JSON.stringify({ command: 'git status' })}`;
     const g = guarded({ toolName: 'mcp__claude_threads__host_exec', detail, promptId: 1 });
     g.onSave = () => { g.pending = { toolName: 'mcp__claude_threads__host_exec', detail, promptId: 2 }; }; // identical text, NEW prompt
-    g.btns[2].click();
+    choice(g.btns, '`git status`').click();
     await flush();
     expect(g.manager.resolvePermission).not.toHaveBeenCalled();
   });
@@ -175,5 +198,35 @@ describe('appendPermissionButtons with a guard', () => {
     const { btns, manager } = setup({ toolName: 'Edit', detail: '{}' });
     btns[1].click();
     expect(manager.resolvePermission).toHaveBeenCalledWith('thread-1', true);
+  });
+});
+
+describe('Always this session', () => {
+  it('grants on the manager (not settings), then resolves', async () => {
+    const { btns, manager, settings, saveSettings, order } = setup({ toolName: 'Edit', detail: '{}' });
+    choice(btns, 'This session').click();
+    await flush();
+    expect(manager.allowToolForSession).toHaveBeenCalledWith('thread-1', 'Edit');
+    expect(settings.alwaysAllowedTools).toEqual([]);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(order).toEqual(['session', 'resolve:true']);
+  });
+
+  it('is offered for host_exec (any command), withdrawn when managed policy forbids always-allow, never for sync_resolve_conflict', () => {
+    const he = { toolName: 'mcp__claude_threads__host_exec', detail: '{"command":"rm -rf x"}' };
+    const hint = (el: HTMLElement) => el.querySelector('.ct-permission-choice-hint')?.textContent;
+    const on = setup(he);
+    expect(primary(on.el)).toEqual(['Deny', 'Allow once', 'This session']); // lone choice: plain button, no menu
+    on.btns[2].click();
+    expect(on.manager.allowToolForSession).toHaveBeenCalledWith('thread-1', 'mcp__claude_threads__host_exec');
+    const off = setup(he, { allowAlways: false });
+    expect(primary(off.el)).toEqual(['Deny', 'Allow once']);
+    expect(setup({ toolName: 'mcp__claude_threads__sync_resolve_conflict', detail: '{}' }).btns.map((b) => b.textContent))
+      .toEqual(['Deny', 'Allow']);
+    expect(hint(setup({ toolName: 'Edit', detail: '{}' }).el)).toMatch(/this thread only/i);
+  });
+
+  it('is not offered with no pending info', () => {
+    expect(setup(undefined).btns.map((b) => b.textContent)).toEqual(['Deny', 'Allow', 'Always']);
   });
 });

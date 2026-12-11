@@ -288,7 +288,13 @@ function isCrossHarnessEquivalentAllowed(requested: string, allowed: string): bo
 export function isPermissionPreApproved(toolName: string, alwaysAllowedTools: readonly string[]): boolean {
   if (!canAlwaysAllow(toolName)) return false;
   if (isTrustedBuiltInTool(toolName)) return true;
-  return alwaysAllowedTools.some((allowed) => isCrossHarnessEquivalentAllowed(toolName, allowed));
+  return isToolInAllowedList(toolName, alwaysAllowedTools);
+}
+
+/** True when `toolName` equals, or is the other harness's name for, an entry of `allowed`. No canAlwaysAllow check. */
+export function isToolInAllowedList(toolName: string, allowed: Iterable<string>): boolean {
+  for (const a of allowed) if (isCrossHarnessEquivalentAllowed(toolName, a)) return true;
+  return false;
 }
 
 /**

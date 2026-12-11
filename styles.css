@@ -3969,6 +3969,43 @@
   opacity: 0.9;
 }
 
+/* "Always" control: one button, choices open inline in the wrapping action row (never a floating popup, so a narrow card or tray cannot clip it). */
+.ct-permission-always-group { display: contents; }
+.ct-permission-always-group[hidden] { display: none; } /* the tray hides it in compact mode; display:contents would otherwise beat [hidden] */
+.ct-permission-always-menu {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--background-primary);
+}
+.ct-permission-always-menu[hidden] { display: none; }
+.ct-root .ct-permission-always-menu .ct-permission-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  height: auto;
+  min-height: 40px; /* touch target */
+  justify-content: center;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+.ct-permission-always-menu .ct-permission-choice + .ct-permission-choice { border-top: 1px solid var(--background-modifier-border); }
+.ct-permission-always-menu .ct-permission-choice:hover,
+.ct-permission-always-menu .ct-permission-choice:focus-visible { background: var(--background-modifier-hover); }
+.ct-permission-choice-label { font-size: var(--font-ui-smaller); font-weight: 500; }
+.ct-permission-choice-hint { font-size: 11px; color: var(--text-muted); }
+
 /* -- Inline MCP elicitation card ----------------------------------- */
 .ct-streaming .ct-elicitation-card {
   margin-top: 8px;

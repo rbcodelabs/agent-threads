@@ -24,7 +24,7 @@ import {
 
 export type ChipManager = Pick<ThreadManager,
   'isRunning' | 'hasActiveBackgroundTasks' | 'hasPendingPermission' | 'hasPendingQuestion' | 'hasPendingPlan'
-  | 'getPendingPermission' | 'resolvePermission' | 'getRemoteScope' | 'getPendingQuestionResolver'
+  | 'getPendingPermission' | 'resolvePermission' | 'getRemoteScope' | 'getPendingQuestionResolver' | 'allowToolForSession'
   | 'setThreadPendingQuestions' | 'sendMessage'>;
 
 export interface OrchestratorChipDeps {

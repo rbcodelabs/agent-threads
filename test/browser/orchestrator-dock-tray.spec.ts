@@ -48,7 +48,7 @@ test.describe('orchestrator tray — hidden fields are never approved blind', ()
   test('a single short command is still approvable inline @ 1280x800', async ({ page }) => {
     await open(page, DESKTOP);
     await openSheet(page, DESKTOP);
-    await expect(tray(page).locator('.ct-orch-tray-card[data-thread-id="k-hiptrip-awaiting"]').getByRole('button')).toHaveText(['Deny', 'Allow', 'Always']);
+    await expect(tray(page).locator('.ct-orch-tray-card[data-thread-id="k-hiptrip-awaiting"]').getByRole('button')).toHaveText(['Deny', 'Allow', 'Always \u25BE']);
   });
 });
 
@@ -203,7 +203,7 @@ test.describe('orchestrator tray — approvals (functional, no baselines)', () =
     await open(page, DESKTOP);
     await openSheet(page, DESKTOP);
     await expect(tray(page)).toBeVisible();
-    for (const name of [`Deny Bash for ${DEPLOY}`, `Allow Bash for ${DEPLOY}`, `Always Bash for ${DEPLOY}`]) {
+    for (const name of [`Deny Bash for ${DEPLOY}`, `Allow Bash for ${DEPLOY}`, `Always \u25BE Bash for ${DEPLOY}`]) {
       await expect(tray(page).getByRole('button', { name })).toBeVisible();
     }
     await tray(page).getByRole('button', { name: `Deny Bash for ${DEPLOY}` }).focus();
