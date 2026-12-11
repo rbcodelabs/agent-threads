@@ -1,0 +1,181 @@
+name: tq gate
+
+# Pilot CI gate that runs the unit profile on the homelab test queue (`tq`)
+# instead of a GitHub-hosted runner. Additive: ci.yml is unchanged.
+#
+# Security model: this job runs on a self-hosted runner, so it must NEVER check
+# out or execute PR code. It only submits the exact head SHA to tq; the tq
+# worker clones that SHA itself (GitHub App token) inside its sandbox. Same-repo
+# PRs only, and only for private repos (see "tq CI Gate" in the vault).
+#
+# tq CLI facts this file relies on (verified against the tq source, since
+# `tq submit --help` is not available on GitHub-hosted tooling):
+#   - `tq submit ... --json` WITHOUT --wait prints {"id","created","warning"}
+#     and exits 0 once the job is accepted.
+#   - `tq submit ... --wait --json` prints the final job row (has `id`,
+#     `outcome`, `outcome_reason`) ONLY at the end; it prints no job id while
+#     waiting, and progress lines on stderr are suppressed with --json.
+#   - Resubmitting the same (repo, sha, profile) while a job is queued/running
+#     returns the existing job id (dedup), without --force.
+#   - Exit codes: 0 passed only; failed=1 errored=2 timed_out=3 cancelled=4
+#     interrupted=5 running=10 not-found=11 usage=64 infra=70.
+# Because --wait --json hides the id until the job ends, the id is obtained
+# first with a non-waiting submit (so `tq cancel` can use it), and the wait
+# step re-submits the same triple, which joins that job.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Full 40-hex commit SHA to test (must be pushed to GitHub)'
+        required: true
+        type: string
+
+# One gate run per PR; a new push cancels the superseded run. Manual runs are
+# keyed by run id so they never cancel (or get cancelled by) a PR run.
+concurrency:
+  group: tq-gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tq-gate:
+    name: tq-gate
+    # Fork PRs never reach the self-hosted runner. (A skipped job reports as
+    # success to branch protection, which is why the repo must stay private and
+    # fork PRs must be disabled; see the runbook.)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, tq]
+    # Above the tq wall timeout (TQ_TIMEOUT below) plus queue wait slack.
+    timeout-minutes: 45
+    env:
+      TQ_PROFILE: agent-threads-unit
+      TQ_TIMEOUT: 30m
+      # Never GITHUB_SHA: on pull_request that is the synthetic merge commit,
+      # which the tq worker cannot clone. Passed via env, not interpolated
+      # into scripts.
+      TQ_SHA: ${{ github.event.pull_request.head.sha || inputs.sha }}
+
+    steps:
+      - name: Prepare
+        run: |
+          # The runner context is not available in job-level env, so the state
+          # dir (job id, tq JSON output) is derived here and exported.
+          echo "TQ_STATE_DIR=$RUNNER_TEMP/tq-gate" >> "$GITHUB_ENV"
+          if ! command -v tq >/dev/null 2>&1; then
+            if [ -x "$HOME/.local/bin/tq" ]; then
+              echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            else
+              echo "::error::tq is not installed for the runner user (expected on PATH or in ~/.local/bin)"
+              exit 70
+            fi
+          fi
+
+      - name: Submit to tq
+        run: |
+          set -euo pipefail
+          if [[ ! "$TQ_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::head SHA is missing or not 40 lowercase hex characters"
+            exit 64
+          fi
+          rm -rf "$TQ_STATE_DIR"
+          mkdir -p "$TQ_STATE_DIR"
+
+          tq submit --repo "$GITHUB_REPOSITORY" --sha "$TQ_SHA" \
+            --profile "$TQ_PROFILE" --timeout "$TQ_TIMEOUT" --json \
+            > "$TQ_STATE_DIR/submit.json"
+
+          id=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).id" "$TQ_STATE_DIR/submit.json")
+          if [[ ! "$id" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]]; then
+            echo "::error::tq did not return a valid job id"
+            exit 70
+          fi
+          echo "$id" > "$TQ_STATE_DIR/job-id"
+          # Persist for later steps, including the if: cancelled() cleanup.
+          echo "TQ_JOB_ID=$id" >> "$GITHUB_ENV"
+          echo "Submitted tq job $id for $TQ_SHA"
+
+      - name: Wait for tq result
+        run: |
+          # GitHub runs `bash -e {0}`; +e so a non-zero tq exit is captured in
+          # rc and passed through after the diagnostics below.
+          set +e -uo pipefail
+          result="$TQ_STATE_DIR/result.json"
+
+          # Join the job submitted above (tq dedups on repo+sha+profile) and
+          # block until it finishes. rc is tq's own exit code.
+          tq submit --repo "$GITHUB_REPOSITORY" --sha "$TQ_SHA" \
+            --profile "$TQ_PROFILE" --timeout "$TQ_TIMEOUT" --wait --json \
+            > "$result" 2> "$TQ_STATE_DIR/wait.err"
+          rc=$?
+          cat "$TQ_STATE_DIR/wait.err" >&2
+
+          jget() {
+            node -e "try { const v = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))[process.argv[2]]; console.log(v ?? ''); } catch { console.log(''); }" "$result" "$1"
+          }
+          final_id=$(jget id)
+          outcome=$(jget outcome)
+          reason=$(jget outcome_reason)
+          : "${final_id:=$TQ_JOB_ID}"
+          : "${outcome:=unknown}"
+
+          # If the job finished before this step started, tq enqueued a fresh
+          # one for the same SHA; keep the id file pointing at the latest.
+          if [ "$final_id" != "$TQ_JOB_ID" ]; then
+            echo "::warning::tq returned job $final_id instead of $TQ_JOB_ID (first job finished before the wait step joined it)"
+            echo "$final_id" > "$TQ_STATE_DIR/job-id"
+            echo "TQ_JOB_ID=$final_id" >> "$GITHUB_ENV"
+          fi
+
+          {
+            echo "### tq gate"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Job id | \`$final_id\` |"
+            echo "| Commit | \`$TQ_SHA\` |"
+            echo "| Profile | \`$TQ_PROFILE\` |"
+            echo "| Outcome | \`$outcome\` |"
+            echo "| tq exit code | \`$rc\` |"
+            if [ -n "$reason" ]; then
+              echo
+              echo '```'
+              echo "$reason"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$rc" -ne 0 ]; then
+            echo "::group::tq logs $final_id (last 200 lines)"
+            tq logs "$final_id" 2>&1 | tail -n 200
+            echo "::endgroup::"
+            echo "::error::tq job $final_id ended with outcome '$outcome' (exit $rc)"
+          fi
+          # Pass tq's exit code through unchanged: only 0 is a pass.
+          exit "$rc"
+
+      - name: Cancel tq job
+        if: cancelled()
+        run: |
+          set -uo pipefail
+          id="${TQ_JOB_ID:-}"
+          if [ -z "$id" ] && [ -f "$TQ_STATE_DIR/job-id" ]; then
+            id=$(cat "$TQ_STATE_DIR/job-id")
+          fi
+          if [ -z "$id" ]; then
+            echo "No tq job id recorded; nothing to cancel."
+            exit 0
+          fi
+          # Best effort: a failure here must not mask the cancellation.
+          tq cancel "$id" || echo "::warning::tq cancel $id failed"
+          {
+            echo "### tq gate cancelled"
+            echo
+            echo "Requested \`tq cancel\` for job \`$id\`."
+          } >> "$GITHUB_STEP_SUMMARY"
