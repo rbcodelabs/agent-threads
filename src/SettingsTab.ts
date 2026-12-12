@@ -4628,7 +4628,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
     const gwSec = containerEl.createDiv({ cls: 'ct-mcp-section' });
     gwSec.createDiv({ cls: 'ct-mcp-sec-title', text: 'Google Workspace' });
     const gw = gwSec.createEl('details', { cls: 'ct-mcp-gw' });
-    const services = [['docs', 'Docs'], ['drive', 'Drive'], ['sheets', 'Sheets'], ['slides', 'Slides'], ['gmail', 'Gmail'], ['calendar', 'Calendar']] as const;
+    const services = [['docs', 'Google Docs'], ['drive', 'Google Drive'], ['sheets', 'Google Sheets'], ['slides', 'Google Slides'], ['gmail', 'Gmail'], ['calendar', 'Google Calendar']] as const;
     const onCount = () => services.filter(([s]) => this.plugin.settings.googleWorkspaceMcp?.[s] === true).length;
     const gwSummary = gw.createEl('summary');
     gwSummary.createEl('b', { text: 'Google tools' });

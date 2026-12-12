@@ -2484,6 +2484,7 @@ test.describe('Agent Threads UI', () => {
   test('Google Workspace services are opt-in and persisted independently', async ({ page }) => {
     await page.goto('file://' + path.resolve('test/harness/settings.html'));
     await page.getByLabel('Settings section').selectOption('mcp');
+    await page.locator('.ct-mcp-gw > summary').click();
     for (const name of ['Google Docs', 'Google Drive', 'Google Sheets', 'Google Slides']) {
       const toggle = page.locator('.setting-item').filter({ has: page.locator('.setting-item-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.checkbox-container');
       await expect(toggle).not.toHaveClass(/is-enabled/);
@@ -2493,6 +2494,7 @@ test.describe('Agent Threads UI', () => {
     await expect(page.getByText('Google Workspace requires desktop Google Docs Sync with a connected account.', { exact: true })).toBeVisible();
     await page.getByLabel('Settings section').selectOption('general');
     await page.getByLabel('Settings section').selectOption('mcp');
+    await page.locator('.ct-mcp-gw > summary').click();
     for (const name of ['Google Docs', 'Google Drive', 'Google Sheets', 'Google Slides']) {
       await expect(page.locator('.setting-item').filter({ has: page.locator('.setting-item-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.checkbox-container')).toHaveClass(/is-enabled/);
     }
@@ -2504,6 +2506,7 @@ test.describe('Agent Threads UI', () => {
       await page.goto('file://' + path.resolve('test/harness/settings.html'));
       await page.getByLabel('Settings section').selectOption('mcp');
       await page.evaluate(() => { document.getElementById('app')!.style.height = 'auto'; });
+      await page.locator('.ct-mcp-gw > summary').click();
       await expect(page.getByText('Google Workspace', { exact: true })).toBeVisible();
       await expect(page.locator('.setting-item-name').filter({ hasText: /^Google (Docs|Drive|Sheets|Slides)$/ })).toHaveCount(4);
       await shot(page, `google-workspace-settings-${width}.png`, { fullPage: true });
@@ -2522,6 +2525,7 @@ test.describe('Agent Threads UI', () => {
       };
     });
     await page.getByLabel('Settings section').selectOption('mcp');
+    await page.locator('.ct-mcp-gw > summary').click();
     await expect(page.getByText('Connected through Google Docs Sync.', { exact: false })).toBeVisible();
     await page.locator('.setting-item').filter({ has: page.locator('.setting-item-name', { hasText: /^Google Sheets$/ }) }).locator('.checkbox-container').click();
     await expect.poll(() => page.evaluate(() => (window as any).__workspaceCalls)).toEqual(['save', '{"sheets":true}']);
