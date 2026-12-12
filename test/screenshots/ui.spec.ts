@@ -2425,6 +2425,7 @@ test.describe('Agent Threads UI', () => {
     await page.goto(settingsUrl);
     await page.waitForSelector('.ct-settings-shell');
     await page.getByLabel('Settings section').selectOption('mcp');
+    await page.locator('.ct-mcp-row-toggle').evaluateAll((els) => els.forEach((e) => (e as HTMLElement).click()));
     await page.waitForSelector('.ct-mcp-runson');
     await page.evaluate(() => {
       const app = document.getElementById('app');
@@ -2440,6 +2441,7 @@ test.describe('Agent Threads UI', () => {
     await page.goto(settingsUrl);
     await page.waitForSelector('.ct-settings-shell');
     await page.getByLabel('Settings section').selectOption('mcp');
+    await page.locator('.ct-mcp-row-toggle').evaluateAll((els) => els.forEach((e) => (e as HTMLElement).click()));
     await page.waitForSelector('.ct-mcp-runson');
     await page.getByLabel('Run team_events on Plain box').check();
     await page.waitForSelector('.ct-mcp-sync-confirm');
@@ -2535,11 +2537,9 @@ test.describe('Agent Threads UI', () => {
     // including an ${ENV_VAR} placeholder in the environment field. Targeted by
     // name rather than by position: rows are sorted alphabetically, so `.first()`
     // silently depends on the fixture's naming.
-    await page
-      .locator('.ct-mcp-servers-list .setting-item')
-      .filter({ hasText: 'obsidian_notes' })
-      .getByRole('button', { name: 'Edit' })
-      .click();
+    const notesRow = page.locator('.ct-mcp-row[data-server="obsidian_notes"]');
+    await notesRow.locator('.ct-mcp-row-toggle').click();
+    await notesRow.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.waitForSelector('.modal-overlay');
     await page.waitForTimeout(200);
     await shot(page, 'settings-mcp-edit.png', { fullPage: true });
@@ -2552,7 +2552,7 @@ test.describe('Agent Threads UI', () => {
     await page.waitForSelector('.ct-settings-shell');
     await page.getByLabel('Settings section').selectOption('mcp');
     await page.waitForTimeout(200);
-    await page.getByRole('button', { name: 'Add MCP server' }).click();
+    await page.getByRole('button', { name: '+ Add server' }).click();
     await page.waitForSelector('.modal-overlay');
     await page.getByRole('button', { name: 'OAuth', exact: true }).click();
     await page.waitForTimeout(200);
@@ -2569,7 +2569,7 @@ test.describe('Agent Threads UI', () => {
     await page.goto(settingsUrl);
     await page.getByLabel('Settings section').selectOption('mcp');
     await page.waitForTimeout(200);
-    await page.getByRole('button', { name: 'Add MCP server' }).click();
+    await page.getByRole('button', { name: '+ Add server' }).click();
     await page.waitForSelector('.modal-overlay');
     await page.getByRole('button', { name: 'OAuth', exact: true }).click();
     // The confidential-client fields live behind Advanced: a public client with
@@ -2594,7 +2594,7 @@ test.describe('Agent Threads UI', () => {
     await page.goto(settingsUrl);
     await page.getByLabel('Settings section').selectOption('mcp');
     await page.waitForTimeout(200);
-    await page.getByRole('button', { name: 'Add MCP server' }).click();
+    await page.getByRole('button', { name: '+ Add server' }).click();
     await page.waitForSelector('.modal-overlay');
     await page.getByRole('button', { name: 'OAuth', exact: true }).click();
 
@@ -2633,7 +2633,7 @@ test.describe('Agent Threads UI', () => {
     await page.getByLabel('Settings section').selectOption('mcp');
     await page.waitForTimeout(200);
 
-    await page.getByRole('button', { name: 'Add MCP server' }).click();
+    await page.getByRole('button', { name: '+ Add server' }).click();
     await page.waitForSelector('.modal-overlay');
     await expect(page.getByRole('button', { name: 'OAuth', exact: true })).toBeVisible();
     // Dismiss via the form's own Cancel: Escape does not close the modal in the
@@ -2643,11 +2643,9 @@ test.describe('Agent Threads UI', () => {
 
     // Editing an existing server must NOT offer OAuth: a connected OAuth server
     // is reconnected, not edited in place.
-    await page
-      .locator('.ct-mcp-servers-list .setting-item')
-      .filter({ hasText: 'obsidian_notes' })
-      .getByRole('button', { name: 'Edit' })
-      .click();
+    const editRow = page.locator('.ct-mcp-row[data-server="obsidian_notes"]');
+    await editRow.locator('.ct-mcp-row-toggle').click();
+    await editRow.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.waitForSelector('.modal-overlay');
     await expect(page.getByRole('button', { name: 'Command (stdio)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'OAuth', exact: true })).toHaveCount(0);
@@ -2661,7 +2659,7 @@ test.describe('Agent Threads UI', () => {
       await page.waitForSelector('.ct-settings-shell');
       await page.getByLabel('Settings section').selectOption('mcp');
       await page.waitForTimeout(200);
-      await page.getByRole('button', { name: 'Add MCP server' }).click();
+      await page.getByRole('button', { name: '+ Add server' }).click();
       await page.waitForSelector('.modal-overlay');
       await page.waitForTimeout(200);
 
@@ -2692,27 +2690,25 @@ test.describe('Agent Threads UI', () => {
       if (app) app.style.height = 'auto';
     });
     await page.waitForTimeout(50);
-    await expect(page.getByText('OAuth MCP servers', { exact: true })).toBeVisible();
-    // Both fixture servers' status rows and their Disconnect buttons.
-    const figmaRow = page.locator('.ct-oauth-mcp-servers-list .setting-item').filter({ hasText: 'figma' });
-    await expect(figmaRow.getByText('Needs re-authorization')).toBeVisible();
+    // Open every OAuth row so the screenshot shows their details and actions.
+    await page.locator('.ct-mcp-row[data-source="oauth"] .ct-mcp-row-toggle').evaluateAll((els) => els.forEach((e) => (e as HTMLElement).click()));
+    const figmaRow = page.locator('.ct-mcp-row[data-server="figma"]');
+    await expect(figmaRow.locator('.ct-mcp-chip')).toHaveText('Needs re-authorization');
     await expect(figmaRow.getByText('Refresh failed: invalid_grant', { exact: false })).toBeVisible();
-    await expect(figmaRow.getByRole('button', { name: 'Disconnect' })).toBeVisible();
-    // Every row can be re-authorized in place; the unhealthy one leads with it (CTA).
-    await expect(figmaRow.getByRole('button', { name: 'Re-authorize' })).toBeVisible();
-    await expect(figmaRow.getByRole('button', { name: 'Re-authorize' })).toHaveClass(/mod-cta/);
-    // The status sits under the URL, not inside the name (it used to render "figmaNeeds re-authorization").
-    await expect(figmaRow.locator('.setting-item-name')).toHaveText('figma');
-    const vercelRow = page.locator('.ct-oauth-mcp-servers-list .setting-item').filter({ hasText: 'vercel' });
-    await expect(vercelRow.getByText('Connected · expires in 2h 45m', { exact: false })).toBeVisible();
-    await expect(vercelRow.getByRole('button', { name: 'Disconnect' })).toBeVisible();
-    await expect(vercelRow.getByRole('button', { name: 'Re-authorize' })).not.toHaveClass(/mod-cta/);
+    await expect(figmaRow.getByRole('button', { name: 'Disconnect…' }).first()).toBeVisible();
+    // The unhealthy row leads with Re-authorize on the collapsed line (CTA).
+    await expect(figmaRow.locator('.ct-mcp-primary')).toHaveText('Re-authorize');
+    await expect(figmaRow.locator('.ct-mcp-primary')).toHaveClass(/mod-cta/);
+    // The status is its own chip, not inside the name (it used to render "figmaNeeds re-authorization").
+    await expect(figmaRow.locator('.ct-mcp-meta b')).toHaveText('figma');
+    const vercelRow = page.locator('.ct-mcp-row[data-server="vercel"]');
+    await expect(vercelRow.locator('.ct-mcp-chip')).toHaveText('Connected · expires in 2h 45m');
+    await expect(vercelRow.locator('.ct-mcp-primary')).toHaveCount(0);
     // The client_credentials server renews itself from the keychain secret, so
     // its countdown says "renews in" and it reads as healthy despite holding no
     // refresh token — the grant never issues one (RFC 6749 §4.4.3).
-    const bankrateRow = page.locator('.ct-oauth-mcp-servers-list .setting-item').filter({ hasText: 'bankrate' });
-    await expect(bankrateRow.getByText('Connected · renews in 24h 0m', { exact: false })).toBeVisible();
-    await expect(bankrateRow.getByText('Needs re-authorization')).toHaveCount(0);
+    const bankrateRow = page.locator('.ct-mcp-row[data-server="bankrate"]');
+    await expect(bankrateRow.locator('.ct-mcp-chip')).toHaveText('Connected · renews in 24h 0m');
     await shot(page, 'settings-oauth-mcp.png', { fullPage: true });
   });
 
