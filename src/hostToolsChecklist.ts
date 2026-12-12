@@ -132,7 +132,7 @@ export function setMcpSent(ht: RemoteHostToolsSettings | undefined, name: string
 /** Names of the proxied servers the user can offer: connected OAuth servers and enabled Google Workspace services, sorted. */
 export function proxiedServerNames(settings: {
   oauthMcpServers?: Record<string, unknown>;
-  googleWorkspaceMcp?: Partial<Record<'docs' | 'drive' | 'sheets' | 'slides' | 'gmail' | 'calendar', boolean>>;
+  googleWorkspaceMcp?: Partial<Record<'docs' | 'drive' | 'sheets' | 'slides' | 'gmail' | 'calendar' | 'tasks', boolean>>;
 }): string[] {
   const oauth = Object.keys(settings.oauthMcpServers ?? {});
   const google = Object.entries(settings.googleWorkspaceMcp ?? {}).filter(([, on]) => on === true).map(([svc]) => `google-${svc}`);

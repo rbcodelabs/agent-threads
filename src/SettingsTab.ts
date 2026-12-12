@@ -4370,8 +4370,9 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
 
   private renderMcpTab(containerEl: HTMLElement): void {
     const MAIL_CALENDAR_DESC = {
-      gmail: 'Agents can read, send, and delete mail. Requires reconnecting your account in Google Docs Sync to grant the Gmail scopes.',
+      gmail: 'Agents can read, send, and delete mail, and download attachments to disk. Requires reconnecting your account in Google Docs Sync to grant the Gmail scopes.',
       calendar: 'Agents can read, create, change, and delete events. Requires reconnecting your account in Google Docs Sync to grant the Calendar scopes.',
+      tasks: 'Agents can read, create, change, and delete Google Tasks. Requires reconnecting your account in Google Docs Sync to grant the Tasks scope.',
     } as const;
     containerEl.createEl('h2', { text: 'MCP Servers' });
     containerEl.createEl('h3', { text: 'Google Workspace' });
@@ -4383,10 +4384,11 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       cls: 'setting-item-description',
       text: 'Enable Google-provided read and write tools using your Google Docs Sync connection. Selected services apply to new threads, including scheduled threads. Disabling a service revokes existing Google connections. After reconnecting, changing auth hosts, or token rotation, start a new thread. Google Workspace Developer Preview enrollment and service APIs are required.',
     });
-    for (const [service, label] of [['docs', 'Google Docs'], ['drive', 'Google Drive'], ['sheets', 'Google Sheets'], ['slides', 'Google Slides'], ['gmail', 'Gmail'], ['calendar', 'Google Calendar']] as const) {
+    for (const [service, label] of [['docs', 'Google Docs'], ['drive', 'Google Drive'], ['sheets', 'Google Sheets'], ['slides', 'Google Slides'], ['gmail', 'Gmail'], ['calendar', 'Google Calendar'], ['tasks', 'Google Tasks']] as const) {
       const setting = new Setting(containerEl).setName(label);
       if (service === 'gmail') setting.setDesc(MAIL_CALENDAR_DESC.gmail);
       if (service === 'calendar') setting.setDesc(MAIL_CALENDAR_DESC.calendar);
+      if (service === 'tasks') setting.setDesc(MAIL_CALENDAR_DESC.tasks);
       if (this.plugin.settings.googleWorkspaceMcp?.[service] === true && visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile).length > 0) {
         setting.settingEl.addClass('ct-mcp-has-runson');
         renderHostToolsAvailability(setting.settingEl, this.proxiedAvailabilityHost(), `google-${service}`);

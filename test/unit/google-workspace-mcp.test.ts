@@ -31,6 +31,21 @@ describe('Google Workspace MCP connection', () => {
     expect(f.fetchUpstream).toHaveBeenLastCalledWith('https://calendarmcp.googleapis.com/mcp/v1', expect.anything());
     expect(f.proxy.status()).toContain('reconnect your account in Google Docs Sync');
   });
+  it('exposes the local Gmail attachment server and a Tasks vendor server', async () => {
+    const f = setup(); await f.proxy.configure({ gmail: true, tasks: true });
+    const servers = f.proxy.serversForThread('thread');
+    expect(Object.keys(servers)).toEqual(['google-gmail', 'google-gmail-files', 'google-tasks']);
+    expect((await call(servers['google-tasks'])).status).toBe(200);
+    expect(f.fetchUpstream).toHaveBeenLastCalledWith('https://tasksmcp.googleapis.com/mcp/v1', expect.anything());
+    const local = await fetch(servers['google-gmail-files'].url, { method: 'POST', headers: { ...servers['google-gmail-files'].headers, 'Content-Type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' });
+    expect(local.status).toBe(200);
+    expect(await local.text()).toContain('download_attachment');
+    expect(f.fetchUpstream).toHaveBeenCalledTimes(1); // the local route is never forwarded to Google
+  });
+  it('does not expose the Gmail attachment server without the Gmail opt-in', async () => {
+    const f = setup(); await f.proxy.configure({ drive: true, tasks: true });
+    expect(Object.keys(f.proxy.serversForThread('thread'))).not.toContain('google-gmail-files');
+  });
   it('omits the scope hint when only the original services are enabled', async () => {
     const f = setup(); await f.proxy.configure({ docs: true });
     expect(f.proxy.status()).not.toContain('Gmail');
