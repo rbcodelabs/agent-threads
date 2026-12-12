@@ -86,7 +86,5 @@ test('the unified MCP list, expanding, confirm and the Add form with a real Test
     await h.page.locator('.modal').getByRole('button', { name: 'Add', exact: true }).click();
     await expect(h.page.locator('.ct-mcp-row[data-server="fake"]')).toHaveCount(1);
     await shot(h.page, '6-added.png');
-    // TEMPORARY: fail on purpose so CI uploads the screenshots (the job only uploads on failure). Removed in the next commit.
-    expect('keep screenshots').toBe('TEMP');
   } finally { await h.close(); }
 });

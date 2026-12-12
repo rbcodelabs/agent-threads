@@ -84,6 +84,8 @@ test.describe('Settings, MCP: Add server form', () => {
     // Typing clears the message.
     await page.getByLabel('Name', { exact: true }).fill('memory');
     await expect(page.locator('#ct-mcp-name-err')).toBeHidden();
+    // The form-level "Fix the highlighted fields" notice goes away once the user edits, rather than lingering.
+    await expect(page.locator('.ct-modal-error')).toBeHidden();
     expect(await page.locator('.ct-mcp-row').count()).toBe(before);
   });
 

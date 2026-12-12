@@ -1428,6 +1428,9 @@ export class McpServerModal extends Modal {
   private renderFormButtons(el: HTMLElement, onSave: () => void): { showError(msg: string): void } {
     const errorEl = el.createEl('p', { cls: 'ct-modal-error', attr: { role: 'alert' } });
     errorEl.hidden = true;
+    // The form-level message is about the last Add attempt; once the user edits anything it is stale.
+    el.addEventListener('input', () => { errorEl.hidden = true; });
+    el.addEventListener('change', () => { errorEl.hidden = true; });
     const buttonRow = el.createDiv('ct-modal-button-row');
     buttonRow.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
     buttonRow.createEl('button', { text: this.existing ? 'Save' : 'Add', cls: 'mod-cta' }).addEventListener('click', onSave);
