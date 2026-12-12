@@ -61,6 +61,7 @@ import { classifyScheduledItems, describeScheduledExecution, formatNextOccurrenc
 import { checkAwsCredentialsNow, reauthenticateAws, resolveSignInProfile } from './awsReauth';
 import { formatToolName } from './toolNameUtils';
 import { describeMcpServer } from './mcpStatus';
+import { kvRowsToRecord, missingSecretRefs, validateKvName, validateRemoteForm, validateStdioForm } from './mcpFormModel';
 import { buildMcpRows, stripScheme, describeMcpHealth, describeRunsOn, unconnectedPresets, type McpRowModel } from './mcpServerRows';
 import { promptConfirm } from './confirmModal';
 import { describeRepo, formatRepoLines, parseRepoLines, type RemoteReposSource } from './remote/repos';
@@ -1305,155 +1306,209 @@ export class McpServerModal extends Modal {
     else this.renderHttpForm();
   }
 
+  /** A labelled input with its own inline error, wired for screen readers (label for, aria-invalid, aria-describedby). */
+  private addField<T extends HTMLInputElement | HTMLTextAreaElement>(
+    parent: HTMLElement,
+    spec: { id: string; label: string; hint?: string; make: (wrap: HTMLElement, id: string) => T },
+  ): { input: T; setError(message?: string): void } {
+    const wrap = parent.createDiv({ cls: 'ct-modal-field' });
+    const label = wrap.createEl('label', { text: spec.label, cls: 'ct-modal-label', attr: { for: spec.id } });
+    if (spec.hint) label.createSpan({ cls: 'ct-modal-hint', text: ` ${spec.hint}` });
+    const input = spec.make(wrap, spec.id);
+    const error = wrap.createDiv({ cls: 'ct-modal-field-error', attr: { role: 'alert', id: `${spec.id}-err` } });
+    error.hidden = true;
+    input.addEventListener('input', () => { if (input.getAttribute('aria-invalid') === 'true') setError(); });
+    const setError = (message?: string) => {
+      error.setText(message ?? '');
+      if (message) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', error.id); }
+      else { error.hidden = true; input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+    };
+    return { input, setError };
+  }
+
+  /**
+   * Name and value rows for environment variables or headers, with an "Insert secret" picker that writes `${NAME}` for a
+   * registered secret, and a warning on any `${NAME}` that is not one (the server would be skipped).
+   */
+  private renderKvEditor(
+    parent: HTMLElement,
+    o: { title: string; hint: string; kind: 'env' | 'header'; initial: Record<string, string>; namePlaceholder: string; valuePlaceholder: string; addLabel: string },
+  ): { read(): { record: Record<string, string>; errors: string[] } } {
+    const secretNames = [...(this.plugin.settings.secretEnvKeys ?? [])].sort((x, y) => x.localeCompare(y));
+    const known: Record<string, string> = { ...(process.env as Record<string, string>) };
+    for (const k of secretNames) known[k] = 'set';
+    const wrap = parent.createDiv({ cls: 'ct-modal-field', attr: { role: 'group', 'aria-label': o.title } });
+    const head = wrap.createDiv({ cls: 'ct-modal-label' });
+    head.setText(o.title);
+    head.createSpan({ cls: 'ct-modal-hint', text: ` ${o.hint}` });
+    const list = wrap.createDiv({ cls: 'ct-kv-list' });
+    const rows: Array<{ name: HTMLInputElement; value: HTMLInputElement; row: HTMLElement }> = [];
+
+    const addRow = (name = '', value = '') => {
+      const row = list.createDiv({ cls: 'ct-kv-row' });
+      const nameInput = row.createEl('input', { type: 'text', cls: 'ct-modal-input ct-mono', placeholder: o.namePlaceholder, attr: { 'aria-label': `${o.title}: name` } });
+      const valueInput = row.createEl('input', { type: 'text', cls: 'ct-modal-input ct-mono', placeholder: o.valuePlaceholder, attr: { 'aria-label': `${o.title}: value` } });
+      nameInput.value = name; valueInput.value = value;
+      const pick = row.createEl('button', { cls: 'ct-kv-secret', text: 'Insert secret ▾', attr: { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `Insert a secret into this ${o.kind} value` } });
+      const remove = row.createEl('button', { cls: 'clickable-icon ct-kv-remove', text: '✕', attr: { type: 'button', 'aria-label': `Remove this ${o.kind}` } });
+      const note = row.createDiv({ cls: 'ct-kv-note' });
+      const refresh = () => {
+        const problems: string[] = [];
+        const bad = validateKvName(nameInput.value, o.kind);
+        if (bad) problems.push(bad);
+        const missing = missingSecretRefs(valueInput.value, known);
+        if (missing.length) problems.push(`${missing.map((m) => '${' + m + '}').join(', ')} ${missing.length === 1 ? "isn't a registered secret" : "aren't registered secrets"}. The server will be skipped until ${missing.length === 1 ? 'it is' : 'they are'} added under Settings → Secrets.`);
+        note.setText(problems.join(' '));
+        note.toggleClass('is-visible', problems.length > 0);
+        nameInput.toggleAttribute('aria-invalid', !!bad);
+      };
+      nameInput.addEventListener('input', refresh);
+      valueInput.addEventListener('input', refresh);
+      pick.addEventListener('click', (ev) => {
+        const menu = new Menu();
+        if (secretNames.length === 0) menu.addItem((i) => i.setTitle('No secrets registered yet').setDisabled(true));
+        for (const n of secretNames) menu.addItem((i) => i.setTitle(n).onClick(() => { valueInput.value += '${' + n + '}'; valueInput.focus(); refresh(); }));
+        menu.addSeparator();
+        menu.addItem((i) => i.setTitle('Manage secrets…').onClick(() => this.plugin.openSecretsSettings?.()));
+        menu.showAtMouseEvent(ev);
+      });
+      const entry = { name: nameInput, value: valueInput, row };
+      rows.push(entry);
+      remove.addEventListener('click', () => {
+        if (rows.length === 1) { nameInput.value = ''; valueInput.value = ''; refresh(); nameInput.focus(); return; }
+        rows.splice(rows.indexOf(entry), 1); row.remove();
+        rows[Math.max(0, rows.length - 1)]?.name.focus();
+      });
+      refresh();
+      return nameInput;
+    };
+
+    const entries = Object.entries(o.initial);
+    if (entries.length === 0) addRow(); else for (const [k, v] of entries) addRow(k, v);
+    wrap.createEl('button', { cls: 'ct-kv-add', text: o.addLabel, attr: { type: 'button' } })
+      .addEventListener('click', () => addRow().focus());
+    return { read: () => kvRowsToRecord(rows.map((r) => ({ name: r.name.value, value: r.value.value }))) };
+  }
+
+  /** "Test connection": desktop only, and only when the plugin can run one. Reports in words next to the button. */
+  private renderTestBlock(parent: HTMLElement, build: () => McpServerEntry | null): void {
+    if (Platform.isMobile || typeof this.plugin.testMcpServer !== 'function') return;
+    const block = parent.createDiv({ cls: 'ct-mcp-test' });
+    const btn = block.createEl('button', { text: '▶ Test connection', attr: { type: 'button' } });
+    const out = block.createDiv({ cls: 'ct-mcp-test-result', attr: { role: 'status', 'aria-live': 'polite' } });
+    btn.addEventListener('click', async () => {
+      out.removeClass('is-ok'); out.removeClass('is-bad');
+      const entry = build();
+      if (!entry) { out.addClass('is-bad'); out.setText('Fill in the required fields first.'); return; }
+      btn.disabled = true; out.setText('Testing…');
+      try {
+        const r = await this.plugin.testMcpServer(entry);
+        out.addClass(r.ok ? 'is-ok' : 'is-bad');
+        out.setText(r.ok ? `✓ ${r.message} · ${(r.elapsedMs / 1000).toFixed(1)}s` : `✗ ${r.message}`);
+      } catch (err) {
+        out.addClass('is-bad'); out.setText(`✗ ${err instanceof Error ? err.message : String(err)}`);
+      } finally { btn.disabled = false; }
+    });
+  }
+
+  /** Save through the shared store, then close. Returns the store's message when it refuses (name rules, duplicates). */
+  private commitServer(server: McpServerEntry): string | null {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { saveMcpServer } = require('./mcpServerStore') as typeof import('./mcpServerStore');
+    const result = saveMcpServer(this.plugin.settings, server, this.existing?.name);
+    if (!result.ok) return result.error;
+    void this.plugin.saveSettings();
+    this.plugin.onMcpSyncInputsChanged?.();
+    new Notice(`Saved MCP server "${server.name}".`);
+    this.close();
+    this.onSaved();
+    return null;
+  }
+
+  private renderFormButtons(el: HTMLElement, onSave: () => void): { showError(msg: string): void } {
+    const errorEl = el.createEl('p', { cls: 'ct-modal-error', attr: { role: 'alert' } });
+    errorEl.hidden = true;
+    const buttonRow = el.createDiv('ct-modal-button-row');
+    buttonRow.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
+    buttonRow.createEl('button', { text: this.existing ? 'Save' : 'Add', cls: 'mod-cta' }).addEventListener('click', onSave);
+    return { showError: (msg) => { errorEl.setText(msg); errorEl.hidden = false; } };
+  }
+
   private renderStdioForm(): void {
     const el = this.contentEl2;
     const ex = this.existing?.type === 'stdio' ? this.existing : null;
+    el.createEl('p', { cls: 'ct-modal-desc', text: 'Starts a program on this computer when a thread begins. Use ${SECRET_NAME} in environment values to reference a secret.' });
 
-    el.createEl('label', { text: 'Name', cls: 'ct-modal-label' });
-    const nameInput = el.createEl('input', { type: 'text', placeholder: 'my-mcp-server', cls: 'ct-modal-input' });
-    nameInput.value = this.existing?.name ?? '';
+    const name = this.addField(el, { id: 'ct-mcp-name', label: 'Name', make: (w, id) => w.createEl('input', { type: 'text', placeholder: 'my-mcp-server', cls: 'ct-modal-input', attr: { id, autocomplete: 'off' } }) });
+    name.input.value = this.existing?.name ?? '';
+    const command = this.addField(el, { id: 'ct-mcp-command', label: 'Command', make: (w, id) => w.createEl('input', { type: 'text', placeholder: 'npx', cls: 'ct-modal-input ct-mono', attr: { id, autocomplete: 'off', spellcheck: 'false' } }) });
+    command.input.value = ex?.command ?? '';
+    const args = this.addField(el, { id: 'ct-mcp-args', label: 'Arguments', hint: 'one per line', make: (w, id) => w.createEl('textarea', { cls: 'ct-modal-input ct-modal-textarea ct-mono', attr: { id, spellcheck: 'false' } }) });
+    args.input.placeholder = '-y\nmy-mcp-package';
+    args.input.value = (ex?.args ?? []).join('\n');
+    const env = this.renderKvEditor(el, { title: 'Environment variables', hint: 'optional', kind: 'env', initial: ex?.env ?? {}, namePlaceholder: 'API_TOKEN', valuePlaceholder: '${MY_SECRET}', addLabel: '+ Add variable' });
 
-    el.createEl('label', { text: 'Command', cls: 'ct-modal-label' });
-    const commandInput = el.createEl('input', { type: 'text', placeholder: 'npx', cls: 'ct-modal-input' });
-    commandInput.value = ex?.command ?? '';
-
-    el.createEl('label', { text: 'Arguments (one per line)', cls: 'ct-modal-label' });
-    const argsInput = el.createEl('textarea', { cls: 'ct-modal-input ct-modal-textarea' });
-    argsInput.placeholder = '-y\nmy-mcp-package';
-    argsInput.value = (ex?.args ?? []).join('\n');
-
-    el.createEl('label', { text: 'Environment variables', cls: 'ct-modal-label' });
-    const envInput = el.createEl('textarea', { cls: 'ct-modal-input ct-modal-textarea' });
-    envInput.placeholder = 'API_TOKEN=${MY_SECRET}';
-    envInput.value = Object.entries(ex?.env ?? {}).map(([k, v]) => `${k}=${v}`).join('\n');
-
-    const errorEl = el.createEl('p', { cls: 'ct-modal-error' });
-    errorEl.style.display = 'none';
-
-    const buttonRow = el.createDiv('ct-modal-button-row');
-    const cancelBtn = buttonRow.createEl('button', { text: 'Cancel' });
-    cancelBtn.addEventListener('click', () => this.close());
-    const saveBtn = buttonRow.createEl('button', { text: this.existing ? 'Save' : 'Add', cls: 'mod-cta' });
-
-    const showError = (msg: string) => {
-      errorEl.textContent = msg;
-      errorEl.style.display = '';
+    const collect = (): { server: McpServerEntry | null; envError?: string } => {
+      const problems = validateStdioForm({ name: name.input.value, command: command.input.value });
+      name.setError(problems.name); command.setError(problems.command);
+      const kv = env.read();
+      if (problems.name || problems.command || kv.errors.length) return { server: null, ...(kv.errors.length ? { envError: kv.errors[0] } : {}) };
+      const argList = args.input.value.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      return { server: {
+        name: name.input.value.trim(), type: 'stdio', command: command.input.value.trim(),
+        ...(argList.length > 0 ? { args: argList } : {}),
+        ...(Object.keys(kv.record).length > 0 ? { env: kv.record } : {}),
+      } };
     };
 
-    const handleSave = () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { saveMcpServer } = require('./mcpServerStore') as typeof import('./mcpServerStore');
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { parseExtraEnv } = require('./types') as typeof import('./types');
-
-      const name = nameInput.value.trim();
-      if (!name) { showError('Name is required.'); return; }
-
-      const args = argsInput.value.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-      const env = parseExtraEnv(envInput.value);
-
-      const server: McpServerEntry = {
-        name,
-        type: 'stdio',
-        command: commandInput.value.trim(),
-        ...(args.length > 0 ? { args } : {}),
-        ...(Object.keys(env).length > 0 ? { env } : {}),
-      };
-
-      const result = saveMcpServer(this.plugin.settings, server, this.existing?.name);
-      if (!result.ok) { showError(result.error); return; }
-      void this.plugin.saveSettings();
-      this.plugin.onMcpSyncInputsChanged?.();
-
-      new Notice(`Saved MCP server "${name}".`);
-      this.close();
-      this.onSaved();
-    };
-
-    saveBtn.addEventListener('click', handleSave);
-    nameInput.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') handleSave(); });
-    commandInput.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') handleSave(); });
-
-    setTimeout(() => nameInput.focus(), 50);
+    this.renderTestBlock(el, () => collect().server);
+    const buttons = this.renderFormButtons(el, () => {
+      const { server, envError } = collect();
+      if (!server) { buttons.showError(envError ?? 'Fix the highlighted fields.'); return; }
+      const err = this.commitServer(server);
+      if (err) buttons.showError(err);
+    });
+    for (const i of [name.input, command.input]) i.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') el.querySelector<HTMLButtonElement>('.mod-cta')?.click(); });
+    setTimeout(() => name.input.focus(), 50);
   }
 
   private renderHttpForm(): void {
     const el = this.contentEl2;
     const ex = (this.existing?.type === 'http' || this.existing?.type === 'sse') ? this.existing : null;
+    el.createEl('p', { cls: 'ct-modal-desc', text: 'Connects to a remote MCP endpoint. Put credentials in a header and use ${SECRET_NAME} to reference a secret.' });
 
-    el.createEl('label', { text: 'Name', cls: 'ct-modal-label' });
-    const nameInput = el.createEl('input', { type: 'text', placeholder: 'compass', cls: 'ct-modal-input' });
-    nameInput.value = this.existing?.name ?? '';
-
-    el.createEl('label', { text: 'Transport', cls: 'ct-modal-label' });
-    const transportSelect = el.createEl('select', { cls: 'ct-modal-input' });
-    transportSelect.createEl('option', { text: 'HTTP', value: 'http' });
-    transportSelect.createEl('option', { text: 'SSE', value: 'sse' });
+    const name = this.addField(el, { id: 'ct-mcp-name', label: 'Name', make: (w, id) => w.createEl('input', { type: 'text', placeholder: 'compass', cls: 'ct-modal-input', attr: { id, autocomplete: 'off' } }) });
+    name.input.value = this.existing?.name ?? '';
+    const url = this.addField(el, { id: 'ct-mcp-url', label: 'URL', make: (w, id) => w.createEl('input', { type: 'text', placeholder: 'https://example.com/api/mcp', cls: 'ct-modal-input ct-mono', attr: { id, autocomplete: 'off', spellcheck: 'false' } }) });
+    url.input.value = ex?.url ?? '';
+    const transportWrap = el.createDiv({ cls: 'ct-modal-field' });
+    transportWrap.createEl('label', { text: 'Transport', cls: 'ct-modal-label', attr: { for: 'ct-mcp-transport' } });
+    const transportSelect = transportWrap.createEl('select', { cls: 'ct-modal-input', attr: { id: 'ct-mcp-transport' } });
+    transportSelect.createEl('option', { text: 'HTTP (streamable)', value: 'http' });
+    transportSelect.createEl('option', { text: 'SSE (older servers)', value: 'sse' });
     transportSelect.value = ex?.type === 'sse' ? 'sse' : 'http';
+    const headers = this.renderKvEditor(el, { title: 'Headers', hint: 'optional', kind: 'header', initial: ex?.headers ?? {}, namePlaceholder: 'Authorization', valuePlaceholder: 'Bearer ${API_KEY}', addLabel: '+ Add header' });
 
-    el.createEl('label', { text: 'URL', cls: 'ct-modal-label' });
-    const urlInput = el.createEl('input', {
-      type: 'text',
-      placeholder: 'https://example.com/api/mcp',
-      cls: 'ct-modal-input',
-    });
-    urlInput.value = ex?.url ?? '';
-
-    el.createEl('label', { text: 'Headers', cls: 'ct-modal-label' });
-    const headersInput = el.createEl('textarea', { cls: 'ct-modal-input ct-modal-textarea' });
-    headersInput.placeholder = 'Authorization=Bearer ${API_KEY}';
-    headersInput.value = Object.entries(ex?.headers ?? {}).map(([k, v]) => `${k}=${v}`).join('\n');
-
-    const errorEl = el.createEl('p', { cls: 'ct-modal-error' });
-    errorEl.style.display = 'none';
-
-    const buttonRow = el.createDiv('ct-modal-button-row');
-    const cancelBtn = buttonRow.createEl('button', { text: 'Cancel' });
-    cancelBtn.addEventListener('click', () => this.close());
-    const saveBtn = buttonRow.createEl('button', { text: this.existing ? 'Save' : 'Add', cls: 'mod-cta' });
-
-    const showError = (msg: string) => {
-      errorEl.textContent = msg;
-      errorEl.style.display = '';
-    };
-
-    const handleSave = () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { saveMcpServer } = require('./mcpServerStore') as typeof import('./mcpServerStore');
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { parseExtraEnv } = require('./types') as typeof import('./types');
-
-      const name = nameInput.value.trim();
-      if (!name) { showError('Name is required.'); return; }
-
-      const url = urlInput.value.trim();
-      if (!url) { showError('URL is required.'); return; }
-
-      const headers = parseExtraEnv(headersInput.value);
-      const transport = transportSelect.value === 'sse' ? 'sse' : 'http';
-
-      const server: McpServerEntry = {
-        name,
-        type: transport,
-        url,
-        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+    const collect = (): McpServerEntry | null => {
+      const problems = validateRemoteForm({ name: name.input.value, url: url.input.value });
+      name.setError(problems.name); url.setError(problems.url);
+      const kv = headers.read();
+      if (problems.name || problems.url || kv.errors.length) return null;
+      return {
+        name: name.input.value.trim(), type: transportSelect.value === 'sse' ? 'sse' : 'http', url: url.input.value.trim(),
+        ...(Object.keys(kv.record).length > 0 ? { headers: kv.record } : {}),
       };
-
-      const result = saveMcpServer(this.plugin.settings, server, this.existing?.name);
-      if (!result.ok) { showError(result.error); return; }
-      void this.plugin.saveSettings();
-      this.plugin.onMcpSyncInputsChanged?.();
-
-      new Notice(`Saved MCP server "${name}".`);
-      this.close();
-      this.onSaved();
     };
 
-    saveBtn.addEventListener('click', handleSave);
-    nameInput.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') handleSave(); });
-    urlInput.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') handleSave(); });
-
-    setTimeout(() => nameInput.focus(), 50);
+    this.renderTestBlock(el, collect);
+    const buttons = this.renderFormButtons(el, () => {
+      const server = collect();
+      if (!server) { buttons.showError(headers.read().errors[0] ?? 'Fix the highlighted fields.'); return; }
+      const err = this.commitServer(server);
+      if (err) buttons.showError(err);
+    });
+    for (const i of [name.input, url.input]) i.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') el.querySelector<HTMLButtonElement>('.mod-cta')?.click(); });
+    setTimeout(() => name.input.focus(), 50);
   }
 
   /**

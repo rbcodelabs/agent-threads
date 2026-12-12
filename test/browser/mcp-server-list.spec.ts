@@ -66,3 +66,75 @@ test.describe('Settings, MCP: server list', () => {
     await expect(page.locator('.ct-mcp-card').first()).toBeVisible();
   });
 });
+
+test.describe('Settings, MCP: Add server form', () => {
+  const openAdd = async (page: Page) => {
+    await open(page);
+    await page.getByRole('button', { name: '+ Add server' }).click();
+    await page.waitForSelector('.modal-overlay');
+  };
+
+  test('says what is missing next to the field and saves nothing', async ({ page }) => {
+    await openAdd(page);
+    const before = await page.locator('.ct-mcp-row').count();
+    await page.locator('.modal-overlay').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('#ct-mcp-name-err')).toHaveText('Name is required.');
+    await expect(page.locator('#ct-mcp-command-err')).toHaveText('Command is required.');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    // Typing clears the message.
+    await page.getByLabel('Name', { exact: true }).fill('memory');
+    await expect(page.locator('#ct-mcp-name-err')).toBeHidden();
+    expect(await page.locator('.ct-mcp-row').count()).toBe(before);
+  });
+
+  test('warns on a secret that is not registered, and saves env rows as a record', async ({ page }) => {
+    await openAdd(page);
+    await page.getByLabel('Name', { exact: true }).fill('memory');
+    await page.getByLabel('Command', { exact: true }).fill('npx');
+    await page.getByLabel('Environment variables: name').first().fill('API_TOKEN');
+    await page.getByLabel('Environment variables: value').first().fill('${NOT_A_SECRET}');
+    await expect(page.locator('.ct-kv-note.is-visible')).toContainText('${NOT_A_SECRET} isn\'t a registered secret');
+    await page.getByRole('button', { name: '+ Add variable' }).click();
+    await page.getByLabel('Environment variables: name').nth(1).fill('MODE');
+    await page.getByLabel('Environment variables: value').nth(1).fill('fast');
+    await page.locator('.modal-overlay').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('.ct-mcp-row[data-server="memory"]')).toHaveCount(1);
+    const saved = await page.evaluate(() => (window as any).__settingsPlugin.settings.mcpServers.memory);
+    expect(saved).toEqual({ type: 'stdio', command: 'npx', env: { API_TOKEN: '${NOT_A_SECRET}', MODE: 'fast' } });
+    // The unregistered secret makes it a skipped server.
+    await expect(page.locator('.ct-mcp-row[data-server="memory"] .ct-mcp-chip')).toHaveText('Skipped');
+  });
+
+  test('a remote server needs a real URL', async ({ page }) => {
+    await openAdd(page);
+    await page.getByRole('button', { name: 'HTTP or SSE' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('gh');
+    await page.getByLabel('URL', { exact: true }).fill('example.com');
+    await page.locator('.modal-overlay').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('#ct-mcp-url-err')).toContainText('full URL');
+    await page.getByLabel('URL', { exact: true }).fill('https://example.com/mcp');
+    await page.locator('.modal-overlay').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('.ct-mcp-row[data-server="gh"]')).toHaveCount(1);
+  });
+
+  test('Test connection reports the plugin\'s answer in words', async ({ page }) => {
+    await page.addInitScript(() => { (window as any).__pendingTest = true; });
+    await open(page);
+    await page.evaluate(() => {
+      (window as any).__settingsPlugin.testMcpServer = async (entry: any) => (entry.command === 'bad'
+        ? { ok: false, message: 'spawn bad ENOENT', elapsedMs: 40 }
+        : { ok: true, message: '14 tools found', toolCount: 14, elapsedMs: 1200 });
+    });
+    await page.getByRole('button', { name: '+ Add server' }).click();
+    await page.waitForSelector('.modal-overlay');
+    await page.getByRole('button', { name: '▶ Test connection' }).click();
+    await expect(page.locator('.ct-mcp-test-result')).toHaveText('Fill in the required fields first.');
+    await page.getByLabel('Name', { exact: true }).fill('x');
+    await page.getByLabel('Command', { exact: true }).fill('npx');
+    await page.getByRole('button', { name: '▶ Test connection' }).click();
+    await expect(page.locator('.ct-mcp-test-result')).toHaveText('✓ 14 tools found · 1.2s');
+    await page.getByLabel('Command', { exact: true }).fill('bad');
+    await page.getByRole('button', { name: '▶ Test connection' }).click();
+    await expect(page.locator('.ct-mcp-test-result')).toHaveText('✗ spawn bad ENOENT');
+  });
+});

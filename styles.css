@@ -9244,6 +9244,30 @@ body.ct-skills-resizing {
   .ct-mcp-dl { grid-template-columns: 80px 1fr; }
 }
 
+/* ── Add / Edit MCP server form ───────────────────────────────────────── */
+.ct-modal-field { margin: 0 0 12px; }
+.ct-modal-field .ct-modal-label { display: block; margin-bottom: 4px; font-weight: var(--font-semibold); }
+.ct-modal-hint { font-weight: 400; color: var(--text-faint); }
+.ct-modal-field-error { margin-top: 4px; color: var(--color-red, #d14b4b); font-size: var(--font-ui-smaller); }
+.ct-modal-input[aria-invalid="true"] { border-color: var(--color-red, #d14b4b); }
+.ct-mono { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
+.ct-kv-list { display: flex; flex-direction: column; gap: 6px; }
+.ct-kv-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; gap: 6px; align-items: center; }
+.ct-kv-row .ct-modal-input { width: 100%; margin: 0; }
+.ct-kv-note { display: none; grid-column: 1 / -1; color: var(--color-orange, #d19a3e); font-size: var(--font-ui-smaller); }
+.ct-kv-note.is-visible { display: block; }
+.ct-kv-add { margin-top: 6px; background: none; box-shadow: none; color: var(--text-muted); }
+.ct-mcp-test { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m, 8px); background: var(--background-secondary); }
+.ct-mcp-test-result { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.ct-mcp-test-result.is-ok { color: var(--color-green, #3fb950); }
+.ct-mcp-test-result.is-bad { color: var(--color-red, #d14b4b); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .ct-kv-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ct-kv-secret { grid-column: 1; }
+  .ct-kv-remove { grid-column: 2; justify-self: end; }
+  .ct-modal-field .ct-modal-input, .ct-kv-secret, .ct-kv-remove, .ct-kv-add, .ct-mcp-test button { min-height: 44px; }
+}
+
 /* ── "Runs on" for a Custom MCP server (Settings → MCP) ─────────────────────
    One line per remote daemon under the server row: a checkbox, the daemon name,
    a status chip and, when the toggle is off or broken, the reason in words. */

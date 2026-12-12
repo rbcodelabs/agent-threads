@@ -4416,6 +4416,29 @@ export default class ClaudeThreadsPlugin extends Plugin {
     setting?.openTabById(this.remoteSectionId || this.manifest.id);
   }
 
+  /**
+   * Settings, MCP, "Test connection": start (or reach) one custom server the way a thread would, list its tools, and say what
+   * happened. Desktop only. Secret values resolve the server's own ${NAME} placeholders in memory and are scrubbed from the
+   * report; the child process gets this app's environment plus only the env the server itself declares.
+   */
+  async testMcpServer(entry: import('./mcpServerStore').McpServerEntry): Promise<import('./mcpConnectionTest').McpTestResult> {
+    if (Platform.isMobile) return { ok: false, message: 'Testing a server runs on desktop only.', elapsedMs: 0 };
+    const secrets = this.manager.secretEnvResolver?.(undefined) ?? {};
+    const env = { ...(process.env as Record<string, string>), ...secrets };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { testMcpServer } = require('./mcpConnectionTest') as typeof import('./mcpConnectionTest');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ExternalMcpClientPool } = require('./antigravityMcpFallback') as typeof import('./antigravityMcpFallback');
+    return testMcpServer(entry, Object.keys(secrets), {
+      env,
+      makePool: (servers) => new ExternalMcpClientPool({
+        servers: servers as Record<string, import('./HarnessSession').HarnessMcpServerConfig>,
+        cwd: this.getEffectiveCwd(),
+        env: process.env as Record<string, string>,
+      }),
+    });
+  }
+
   /** Open Settings → Secrets (used by the MCP list's "Fix in Secrets" action). */
   openSecretsSettings(): void {
     (this.settingSectionTabs.get('secrets') ?? this.settingTab)?.showSection('secrets');
