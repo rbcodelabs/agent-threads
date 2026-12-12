@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { downloadGmailAttachment, handleGmailFilesRpc } from '../../src/GoogleGmailFiles';
 import type { DriveHttp, TransferContext } from '../../src/GoogleDriveFiles';
 
@@ -48,7 +48,7 @@ describe('downloadGmailAttachment', () => {
     const g = gmail({ filename: '../../.git' });
     const result = await downloadGmailAttachment(ctxFor(g.http), { messageId: 'M1', attachmentId: 'ATT1', destPath: 'inbox/' });
     expect(result.path.startsWith(require('fs').realpathSync(root))).toBe(true);
-    expect(result.path).not.toContain('..');
+    expect(dirname(result.path)).toBe(join(require('fs').realpathSync(root), 'inbox')); // one flat file, no traversal
   });
   it('refuses existing files unless overwrite, and leaves no .part files behind', async () => {
     writeFileSync(join(root, 'a.pdf'), 'old');

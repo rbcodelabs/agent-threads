@@ -24,7 +24,7 @@ describe('Google Workspace MCP connection', () => {
   it('routes Gmail and Calendar to their vendor hosts and explains scope failures', async () => {
     const f = setup(); await f.proxy.configure({ gmail: true, calendar: true });
     const servers = f.proxy.serversForThread('thread');
-    expect(Object.keys(servers)).toEqual(['google-gmail', 'google-calendar']);
+    expect(Object.keys(servers)).toEqual(['google-gmail', 'google-gmail-files', 'google-calendar']);
     expect((await call(servers['google-gmail'])).status).toBe(200);
     expect(f.fetchUpstream).toHaveBeenLastCalledWith('https://gmailmcp.googleapis.com/mcp/v1', expect.anything());
     expect((await call(servers['google-calendar'])).status).toBe(200);
