@@ -491,9 +491,9 @@ Without elicitation support the session would stall indefinitely with no visible
 #### Google Workspace
 
 On desktop Geode and Obsidian, Settings → **MCP → Google Workspace** offers
-**Google Docs**, **Google Drive**, **Google Sheets**, **Google Slides**, **Gmail**, and
-**Google Calendar**. All six start disabled. Gmail and Calendar tools can send and delete
-mail and modify events, so enable them deliberately. Enable the services you want, then start a new thread.
+**Google Docs**, **Google Drive**, **Google Sheets**, **Google Slides**, **Gmail**,
+**Google Calendar**, and **Google Tasks**. All seven start disabled. Gmail, Calendar and Tasks tools can send and delete
+mail and modify events and tasks, so enable them deliberately. Enable the services you want, then start a new thread.
 Google's servers supply their complete read and write toolsets and schemas; Claude
 Threads adds no replacement tools, only the local large-file transfer tools described below. Interactive and newly
 scheduled threads inherit the same selection on Claude and Codex, with their
@@ -502,8 +502,8 @@ existing permission behavior.
 Install and connect **Google Docs Sync v0.7.1 or later** first. This integration requires its guarded
 connection refresh support (`tokenStore.supportsConnectionGuard`); older builds
 show an update instruction. The auth service must request the Docs, Drive, Sheets,
-Slides, Gmail, and Calendar scopes. After updating the auth service, disconnect and reconnect
-Google Docs Sync to grant the additional scopes; Gmail and Calendar calls fail with a
+Slides, Gmail, Calendar, and Tasks scopes. After updating the auth service, disconnect and reconnect
+Google Docs Sync to grant the additional scopes; Gmail, Calendar and Tasks calls fail with a
 403 until you do. A corporate auth host can be
 selected through Google Docs Sync's **Auth proxy URL** setting; disconnect the
 old account before changing it.
@@ -540,6 +540,19 @@ saved with a leading underscore. Stalled connections time out after 120 seconds 
 uploads resume from Google's committed offset. Downloads refuse to replace an existing file
 unless `overwrite` is true. The tools share the Drive opt-in and revocation
 described below, and a fresh access token is requested for each Google request.
+
+**Gmail attachments.** Google's Gmail tools list a message's attachments (`filename`,
+`mimeType`, `id`) but cannot return their contents. Enabling **Gmail** therefore also
+gives each thread a local `google-gmail-files` server with one tool:
+
+- `download_attachment` — takes the `messageId`, the attachment `id` from
+  `get_message` / `get_thread`, and a `destPath`, and saves the decoded file to disk so the
+  agent can `Read` it. If `destPath` is a directory the attachment's own filename is used
+  (looked up from the message, or pass `filename`). Existing files are not replaced
+  unless `overwrite` is true.
+
+It uses the same path sandbox as the Drive transfer tools above, the Gmail opt-in and
+revocation, and is never offered to remote threads. Attachment files are untrusted data.
 
 Disabling a service revokes existing Google connections. Reconnecting accounts,
 changing auth hosts, or refresh-token rotation requires a new thread; ordinary
