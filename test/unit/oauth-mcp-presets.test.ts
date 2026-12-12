@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import '../setup/obsidian-dom';
 import { describe, it, expect, vi } from 'vitest';
+
+// Disconnect asks first; the dialog itself is covered by the browser spec, so answer yes here.
+vi.mock('../../src/confirmModal', async (orig) => ({ ...(await orig<typeof import('../../src/confirmModal')>()), promptConfirm: vi.fn(async () => true) }));
 import { App } from 'obsidian';
 import { OAUTH_MCP_PRESETS } from '../../src/oauthMcpPresets';
 import { mcpRegistrationSchema } from '../../src/mcpServerStore';
@@ -105,7 +108,7 @@ describe('Quick connect section on the MCP settings screen', () => {
   function render(opts: { connected?: Record<string, { url: string }>; registerServer?: ReturnType<typeof vi.fn> } = {}) {
     const registerServer = opts.registerServer ?? vi.fn(async () => ({ success: true, status: 'registered', message: 'ok' }));
     const reauthorize = vi.fn(async () => ({ success: true, status: 'registered', message: 'ok' }));
-    const disconnect =vi.fn(async () => {});
+    const disconnect = vi.fn(async () => {});
     const plugin = {
       settings: { mcpServers: {}, oauthMcpServers: opts.connected ?? {}, oauthMcpState: {}, secretEnvKeys: [] },
       saveSettings: vi.fn(),
@@ -118,34 +121,41 @@ describe('Quick connect section on the MCP settings screen', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     (tab as unknown as { renderMcpTab(el: HTMLElement): void }).renderMcpTab(el);
-    const rows = () => [...el.querySelectorAll('.ct-oauth-mcp-presets-list .setting-item')] as HTMLElement[];
-    const rowFor = (label: string) => rows().find(r => r.querySelector('.setting-item-name')?.textContent?.startsWith(label))!;
-    const btn = (row: HTMLElement) => row.querySelector('button')!;
-    return { el, registerServer, disconnect, reauthorize, rows, rowFor, btn };
+    const cards = () => [...el.querySelectorAll('.ct-mcp-card')] as HTMLElement[];
+    const cardFor = (label: string) => cards().find(c => c.querySelector('b')?.textContent?.startsWith(label))!;
+    const rowFor = (name: string) => el.querySelector(`.ct-mcp-row[data-server="${name}"]`) as HTMLElement;
+    const button = (root: HTMLElement, text: string) => [...root.querySelectorAll('button')].find(b => b.textContent === text)!;
+    return { el, registerServer, disconnect, reauthorize, cards, cardFor, rowFor, button };
   }
 
-  it('renders a Quick connect heading and one row per preset with its URL', () => {
-    const { el, rows, btn } = render();
-    expect([...el.querySelectorAll('h3')].map(h => h.textContent)).toContain('Quick connect');
-    expect(rows()).toHaveLength(OAUTH_MCP_PRESETS.length);
+  it('renders a Quick connect heading and one card per preset with its host', () => {
+    const { el, cards } = render();
+    expect([...el.querySelectorAll('.ct-mcp-sec-title')].map(h => h.firstChild?.textContent)).toContain('Quick connect');
+    expect(cards()).toHaveLength(OAUTH_MCP_PRESETS.length);
     for (const [i, p] of OAUTH_MCP_PRESETS.entries()) {
-      expect(rows()[i]!.textContent).toContain(p.label);
-      expect(rows()[i]!.textContent).toContain(p.url);
-      expect(btn(rows()[i]!).textContent).toBe('Connect');
+      expect(cards()[i]!.textContent).toContain(p.label);
+      if (!p.requiresClientId && !p.requiresClientSecret) expect(cards()[i]!.textContent).toContain(p.url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
+      expect(cards()[i]!.querySelector('.ct-mcp-card-go')!.textContent).toMatch(/^(Connect|Set up)/);
     }
   });
 
+  it('only offers presets that are not connected yet', () => {
+    const { cards, cardFor } = render({ connected: { linear: { url: 'https://mcp.linear.app/mcp' } } });
+    expect(cards()).toHaveLength(OAUTH_MCP_PRESETS.length - 1);
+    expect(cardFor('Linear')).toBeUndefined();
+  });
+
   it('connects a preset with no extra requirements in one click, with the merged config', async () => {
-    const { rowFor, btn, registerServer } = render();
-    btn(rowFor('Linear')).click();
+    const { cardFor, registerServer } = render();
+    cardFor('Linear').click();
     await flush();
     expect(registerServer).toHaveBeenCalledTimes(1);
     expect(registerServer.mock.calls[0]![0]).toMatchObject({ name: 'linear', url: 'https://mcp.linear.app/mcp' });
   });
 
   it('connects Compass in one click with its scopes and no client ID', async () => {
-    const { rowFor, btn, registerServer } = render();
-    btn(rowFor('Compass')).click();
+    const { cardFor, registerServer } = render();
+    cardFor('Compass').click();
     await flush();
     expect(registerServer).toHaveBeenCalledTimes(1);
     const cfg = registerServer.mock.calls[0]![0];
@@ -154,8 +164,8 @@ describe('Quick connect section on the MCP settings screen', () => {
   });
 
   it('prompts for a Client ID and secret before connecting a requiresClientId preset', async () => {
-    const { rowFor, btn, registerServer } = render();
-    btn(rowFor('Asana')).click();
+    const { cardFor, registerServer } = render();
+    cardFor('Asana').click();
     await flush();
     expect(registerServer).not.toHaveBeenCalled();
     const modal = document.body.textContent ?? '';
@@ -174,27 +184,24 @@ describe('Quick connect section on the MCP settings screen', () => {
     for (const p of OAUTH_MCP_PRESETS) expect(labels).not.toContain(p.label);
   });
 
-  it('shows status and Disconnect for a connected preset, and disconnects through the registry', async () => {
-    const { rowFor, btn, disconnect } = render({ connected: { linear: { url: 'https://mcp.linear.app/mcp' } } });
-    const row = rowFor('Linear');
-    expect(row.querySelector('.ct-oauth-status-dot--green')).not.toBeNull();
-    const disconnectBtn = [...row.querySelectorAll('button')].find(b => b.textContent === 'Disconnect')!;
-    expect(disconnectBtn).toBeDefined();
-    disconnectBtn.click();
+  it('lists a connected preset as a server row with a status chip, and disconnects through the registry', async () => {
+    const { rowFor, button, disconnect } = render({ connected: { linear: { url: 'https://mcp.linear.app/mcp' } } });
+    const row = rowFor('linear');
+    expect(row.querySelector('.ct-mcp-chip--ok')!.textContent).toBe('Connected');
+    button(row, 'Disconnect…').click();
     await flush();
     expect(disconnect).toHaveBeenCalledWith('linear');
   });
 
   it('offers Re-authorize on a connected preset and runs it through the registry', async () => {
-    const { rowFor, reauthorize } = render({ connected: { linear: { url: 'https://mcp.linear.app/mcp' } } });
-    const reauth = [...rowFor('Linear').querySelectorAll('button')].find(b => b.textContent === 'Re-authorize')!;
-    reauth.click();
+    const { rowFor, button, reauthorize } = render({ connected: { linear: { url: 'https://mcp.linear.app/mcp' } } });
+    button(rowFor('linear'), 'Re-authorize').click();
     await flush();
     expect(reauthorize).toHaveBeenCalledWith('linear');
   });
 });
 
-describe('OAuth MCP servers list on the MCP settings screen', () => {
+describe('OAuth servers in the MCP server list', () => {
   const flush = () => new Promise(resolve => setTimeout(resolve, 0));
   const state = (over: Record<string, unknown> = {}) => ({
     serverName: 'x', clientId: 'c', asMetadataUrl: 'u', proxyPort: 1, status: 'connected', hasRefreshToken: true, ...over,
@@ -211,25 +218,24 @@ describe('OAuth MCP servers list on the MCP settings screen', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     (tab as unknown as { renderMcpTab(el: HTMLElement): void }).renderMcpTab(el);
-    const row = el.querySelector('.ct-oauth-mcp-servers-list .setting-item') as HTMLElement;
+    const row = el.querySelector('.ct-mcp-row[data-server="hiptrip"]') as HTMLElement;
     const buttons = () => [...row.querySelectorAll('button')];
     const button = (text: string) => buttons().find(b => b.textContent === text)!;
-    return { row, button, buttons, reauthorize };
+    return { el, row, button, buttons, reauthorize };
   }
 
-  /** Regression: the dot and label were inline spans inside the name, rendering "hiptripExpires soon". */
-  it('keeps the status out of the server name and on its own block under the URL', () => {
+  /** Regression: the status once ran into the name ("hiptripExpires soon"). It is now its own chip beside the name block. */
+  it('keeps the status in its own chip, out of the server name', () => {
     const { row } = render({ st: { accessTokenExpiresAt: Date.now() + 5 * 60_000 } });
-    expect(row.querySelector('.setting-item-name')!.textContent).toBe('hiptrip');
-    const badge = row.querySelector('.setting-item-description .ct-oauth-status')!;
-    expect(badge.tagName).toBe('DIV');
-    expect(badge.querySelector('.ct-oauth-status-label')!.textContent).toBe('Expires soon');
-    expect(badge.querySelector('.ct-oauth-status-dot--yellow')).not.toBeNull();
+    expect(row.querySelector('.ct-mcp-meta b')!.textContent).toBe('hiptrip');
+    const chip = row.querySelector('.ct-mcp-chip')!;
+    expect(chip.textContent).toBe('Expires soon');
+    expect(chip.classList.contains('ct-mcp-chip--warn')).toBe(true);
   });
 
-  it('shows a Re-authorize button beside Disconnect on every row, calling the registry with the server name', async () => {
+  it('shows a Re-authorize button beside Disconnect, calling the registry with the server name', async () => {
     const { button, reauthorize } = render({ st: { accessTokenExpiresAt: Date.now() + 3 * 3600_000 } });
-    expect(button('Disconnect')).toBeDefined();
+    expect(button('Disconnect…')).toBeDefined();
     button('Re-authorize').click();
     await flush();
     expect(reauthorize).toHaveBeenCalledWith('hiptrip');
@@ -237,18 +243,21 @@ describe('OAuth MCP servers list on the MCP settings screen', () => {
 
   it('shows the failure reason and re-enables the button when re-authorization fails', async () => {
     const reauthorize = vi.fn(async () => ({ success: false, status: 'cancelled', message: 'denied' }));
-    const { button } = render({ st: { status: 'needs-auth', errorMessage: 'refresh token revoked' }, reauthorize });
-    const btn = button('Re-authorize');
+    const { row, button } = render({ st: { status: 'needs-auth', errorMessage: 'refresh token revoked' }, reauthorize });
+    // A server that needs attention leads with Re-authorize on the collapsed row.
+    const btn = row.querySelector('.ct-mcp-primary') as HTMLButtonElement;
+    expect(btn.textContent).toBe('Re-authorize');
     btn.click();
     expect(btn.disabled).toBe(true);
     await flush();
     expect(btn.disabled).toBe(false);
     expect(btn.textContent).toBe('Re-authorize');
+    expect(button('Re-authorize')).toBeDefined();
   });
 
   it('surfaces the recorded reason on a needs-auth row', () => {
     const { row } = render({ st: { status: 'needs-auth', errorMessage: 'refresh token revoked' } });
-    expect(row.querySelector('.ct-mcp-server-warning')!.textContent).toBe('refresh token revoked');
-    expect(row.querySelector('.ct-oauth-status-label')!.textContent).toBe('Needs re-authorization');
+    expect(row.querySelector('.ct-mcp-alert')!.textContent).toBe('refresh token revoked');
+    expect(row.querySelector('.ct-mcp-chip')!.textContent).toBe('Needs re-authorization');
   });
 });

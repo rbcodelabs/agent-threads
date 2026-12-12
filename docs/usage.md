@@ -552,19 +552,19 @@ with the expanded Workspace scopes before reconnecting Google Docs Sync.
 
 #### Custom servers
 
-Settings → **MCP** lists, adds, edits, and removes the external MCP servers referenced above (Compass, Helio, or any other HTTP/SSE/stdio server) — no manual JSON editing required for the common case.
+Settings → **MCP** lists, adds, edits, and removes the external MCP servers referenced above (Compass, Helio, or any other HTTP/SSE/stdio server) — no manual JSON editing required for the common case. One list, **Your servers**, holds every server, custom and OAuth alike, with a single status chip each (Connected, Needs sign-in, Ready, Skipped, Invalid); anything that needs attention sorts to the top, and the header says how many do. **+ Add server** sits at the top right. Below the list, **Quick connect** offers the presets you have not connected yet, and **Google Workspace** is one collapsed group.
 
 <p align="center">
-  <img src="screenshot-mcp-servers.png" width="800" alt="Settings MCP section: a list of configured MCP servers, each with a type badge (stdio, http, sse), a one-line summary, and Edit/Remove buttons, plus an Add MCP server button; one row warns that it will be skipped because its secret is not registered" />
+  <img src="screenshot-mcp-servers.png" width="800" alt="Settings MCP section: one list of servers, each with an icon, a one-line summary, a status chip and a ⋯ menu; one row shows Skipped with a Fix in Secrets button because its secret is not registered" />
 </p>
 
 **These servers are stored in the plugin's own `data.json`** and injected into each session at runtime — on both the Claude and Codex harnesses. Nothing is written to `~/.claude/`, and the `claude` CLI does not see them (register a server with `claude mcp add` if you want it in CLI sessions too). Changes take effect for newly initialized or reinitialized sessions — existing session adapters keep whatever MCP servers they started with.
 
 > Earlier versions kept this list in a `mcpServers` block inside `~/.claude/settings.json`. That was a mistake: Claude Code owns that file, its schema has no top-level `mcpServers` property, and neither the CLI nor the SDK ever read what the plugin wrote there. The plugin no longer reads or writes that file at all. If you have a leftover `mcpServers` block in your `settings.json`, it is inert and safe to delete — re-add those servers here.
 
-For each server you can see its name, a type badge (`stdio`, `http`, or `sse`), and a one-line summary (the command for `stdio`, the URL for `http`/`sse`). Adding or editing a server opens a form for the command/args/env (stdio) or URL/transport/headers (http/sse) — env values and header values support `${VAR_NAME}` placeholders, resolved from environment variables merged with keychain-stored secrets.
+Each row shows the server's name, a one-line summary (the command for `stdio`, the URL for `http`/`sse`) and a status chip; click the row to see its details, **Runs on** hosts and Edit/Remove (Remove and Disconnect ask first). A healthy custom server reads **Ready**: it is set up and will be used, but the plugin does not know whether it has started. Adding or editing a server opens a form for the command/args/env (stdio) or URL/transport/headers (http/sse) — env values and header values support `${VAR_NAME}` placeholders, resolved from environment variables merged with keychain-stored secrets.
 
-A server whose `${VAR_NAME}` placeholders cannot be resolved is **skipped rather than started with blank values**, and the reason is shown both on its row here and as a notice when a session starts. (Previously an unresolvable placeholder expanded to an empty string and the server was started anyway — which meant, for example, an empty `x-api-key` header that failed authentication silently on every session.)
+A server whose `${VAR_NAME}` placeholders cannot be resolved is **skipped rather than started with blank values**, and the reason is shown both on its row here (chip **Skipped**, with a **Fix in Secrets** button) and as a notice when a session starts. (Previously an unresolvable placeholder expanded to an empty string and the server was started anyway — which meant, for example, an empty `x-api-key` header that failed authentication silently on every session.)
 
 <p align="center">
   <img src="screenshot-mcp-edit-server.png" width="800" alt="Add/edit MCP server form: a type toggle between Command (stdio) and HTTP or SSE, with Name, Command, Arguments, and Environment variables fields, the env field showing a ${NOTES_API_TOKEN} placeholder" />
