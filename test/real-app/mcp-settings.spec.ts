@@ -64,7 +64,9 @@ test('the unified MCP list, expanding, confirm and the Add form with a real Test
     await h.page.getByLabel('Actions for files').click();
     await expect(h.page.locator('.menu .menu-item')).toContainText(['Edit', 'Remove…']);
     await shot(h.page, '3-menu.png');
-    await h.page.keyboard.press('Escape');
+    // Escape would close the whole Settings dialog; click a neutral spot to dismiss the menu instead.
+    await h.page.getByText('MCP Servers', { exact: true }).click();
+    await expect(h.page.locator('.menu')).toHaveCount(0);
 
     // Add form: validation, then a real Test connection against the fake stdio server.
     await h.page.getByRole('button', { name: '+ Add server' }).click();
