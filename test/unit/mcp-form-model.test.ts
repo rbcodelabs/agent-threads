@@ -87,3 +87,14 @@ describe('testMcpServer', () => {
     expect(scrubSecrets('abc 1234 abc', { A: 'abc', B: '1234' }, ['A', 'B'])).toBe('abc *** abc');
   });
 });
+
+describe('placeholder scanning is linear on hostile input', () => {
+  it('handles a long run of unterminated openers quickly', async () => {
+    const { findUnresolvedPlaceholders } = await import('../../src/mcpServerStore');
+    const hostile = '${{|'.repeat(20000);
+    const start = Date.now();
+    expect(findUnresolvedPlaceholders({ type: 'http', url: hostile }, {})).toEqual([]);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(findUnresolvedPlaceholders({ type: 'http', url: 'https://x/${A_B}' }, {})).toEqual(['A_B']);
+  });
+});
