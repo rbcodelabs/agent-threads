@@ -306,6 +306,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   private settingSectionTabs = new Map<SettingsTabId, ClaudeThreadsSettingTab>();
   private projectsSectionId?: string;
   private remoteSectionId?: string;
+  private secretsSectionId?: string;
   /** Stable peer-plugin entry point. Its v1 generation is revoked on unload. */
   api!: { readonly v1: ClaudeThreadsApiV1 };
   settings!: PluginSettings;
@@ -599,6 +600,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
         this.settingSectionTabs.set(section.id, tab);
         if (section.id === 'projects') this.projectsSectionId = tabId;
         if (section.id === 'remote') this.remoteSectionId = tabId;
+        if (section.id === 'secrets') this.secretsSectionId = tabId;
       }
     } else {
       this.settingTab = new ClaudeThreadsSettingTab(this.app, this);
@@ -4412,6 +4414,14 @@ export default class ClaudeThreadsPlugin extends Plugin {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
     setting?.open();
     setting?.openTabById(this.remoteSectionId || this.manifest.id);
+  }
+
+  /** Open Settings → Secrets (used by the MCP list's "Fix in Secrets" action). */
+  openSecretsSettings(): void {
+    (this.settingSectionTabs.get('secrets') ?? this.settingTab)?.showSection('secrets');
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    setting?.open();
+    setting?.openTabById(this.secretsSectionId || this.manifest.id);
   }
 
   /** Open Settings → Projects with a blank new-project draft. */

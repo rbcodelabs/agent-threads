@@ -8,7 +8,7 @@ import {
 } from './harnessSettings';
 import { normalizeToolCallStyle } from './toolNameUtils';
 import { buildClaudeModelOptions } from './modelOptions';
-import { App, Modal, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from 'obsidian';
+import { App, Menu, Modal, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from 'obsidian';
 import type { ButtonComponent, TextComponent } from 'obsidian';
 import type ClaudeThreadsPlugin from './main';
 import { deepLinkScheme } from './hostEnvironment';
@@ -59,9 +59,10 @@ import { OAUTH_MCP_PRESETS } from './oauthMcpPresets';
 import type { OAuthMcpPreset } from './oauthMcpPresets';
 import { classifyScheduledItems, describeScheduledExecution, formatNextOccurrence } from './scheduledWorkView';
 import { checkAwsCredentialsNow, reauthenticateAws, resolveSignInProfile } from './awsReauth';
-import { promptConfirm } from './confirmModal';
 import { formatToolName } from './toolNameUtils';
 import { describeMcpServer } from './mcpStatus';
+import { buildMcpRows, stripScheme, describeMcpHealth, describeRunsOn, unconnectedPresets, type McpRowModel } from './mcpServerRows';
+import { promptConfirm } from './confirmModal';
 import { describeRepo, formatRepoLines, parseRepoLines, type RemoteReposSource } from './remote/repos';
 import { LIMITS_NEEDS_ADMIN, describeLimitsReadOnly, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
 import type { McpServerStatusEntry } from './ClaudeSession';
@@ -216,12 +217,7 @@ export function oauthMcpNeedsAttention(status: { tone: 'green' | 'yellow' | 'red
   return status.tone === 'yellow' || status.tone === 'red';
 }
 
-/** Status dot + label on its own line under the server URL, so it never runs into the name. */
-function renderOAuthStatusBadge(parent: HTMLElement, status: { label: string; tone: string }): void {
-  const badge = parent.createDiv({ cls: 'ct-oauth-status' });
-  badge.createSpan({ cls: `ct-oauth-status-dot ct-oauth-status-dot--${status.tone}` });
-  badge.createSpan({ cls: 'ct-oauth-status-label', text: status.label });
-}
+type ProgressButton = { setDisabled(disabled: boolean): unknown; setButtonText(text: string): unknown };
 
 /**
  * Runs the consent flow again for an existing connection. The button shows
@@ -230,12 +226,12 @@ function renderOAuthStatusBadge(parent: HTMLElement, status: { label: string; to
 async function reauthorizeFromSettings(
   registry: ClaudeThreadsPlugin['oauthMcpRegistry'],
   name: string,
-  btn: ButtonComponent,
+  btn: ProgressButton,
   idleLabel: string,
   onDone: () => void,
 ): Promise<void> {
   if (!registry) { new Notice('OAuth MCP is unavailable in this context.'); return; }
-  btn.setDisabled(true).setButtonText('Authorizing…');
+  btn.setDisabled(true); btn.setButtonText('Authorizing…');
   let result: { success: boolean; message: string };
   try {
     result = await registry.reauthorize(name);
@@ -247,7 +243,7 @@ async function reauthorizeFromSettings(
     onDone();
   } else {
     new Notice(result.message || `Could not re-authorize "${name}".`);
-    btn.setDisabled(false).setButtonText(idleLabel);
+    btn.setDisabled(false); btn.setButtonText(idleLabel);
   }
 }
 
@@ -4368,89 +4364,212 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
 
   // ── MCP ─────────────────────────────────────────────────────────────────
 
+  /** Rows the user has opened in Settings, MCP; kept across redraws so a toggle inside a row does not collapse it. */
+  private mcpOpenRows = new Set<string>();
+
   private renderMcpTab(containerEl: HTMLElement): void {
     const MAIL_CALENDAR_DESC = {
       gmail: 'Agents can read, send, and delete mail. Requires reconnecting your account in Google Docs Sync to grant the Gmail scopes.',
       calendar: 'Agents can read, create, change, and delete events. Requires reconnecting your account in Google Docs Sync to grant the Calendar scopes.',
     } as const;
-    containerEl.createEl('h2', { text: 'MCP Servers' });
-    containerEl.createEl('h3', { text: 'Google Workspace' });
-    const googleStatus = containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text: this.plugin.googleWorkspaceMcp?.status() ?? 'Google Workspace requires desktop Google Docs Sync with a connected account.',
-    });
-    containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text: 'Enable Google-provided read and write tools using your Google Docs Sync connection. Selected services apply to new threads, including scheduled threads. Disabling a service revokes existing Google connections. After reconnecting, changing auth hosts, or token rotation, start a new thread. Google Workspace Developer Preview enrollment and service APIs are required.',
-    });
-    for (const [service, label] of [['docs', 'Google Docs'], ['drive', 'Google Drive'], ['sheets', 'Google Sheets'], ['slides', 'Google Slides'], ['gmail', 'Gmail'], ['calendar', 'Google Calendar']] as const) {
-      const setting = new Setting(containerEl).setName(label);
-      if (service === 'gmail') setting.setDesc(MAIL_CALENDAR_DESC.gmail);
-      if (service === 'calendar') setting.setDesc(MAIL_CALENDAR_DESC.calendar);
-      if (this.plugin.settings.googleWorkspaceMcp?.[service] === true && visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile).length > 0) {
-        setting.settingEl.addClass('ct-mcp-has-runson');
-        renderHostToolsAvailability(setting.settingEl, this.proxiedAvailabilityHost(), `google-${service}`);
+    const daemons = () => visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile);
+
+    // Presence check only: the settings UI never reads secret values out of the keychain.
+    // A name registered under Settings, Secrets counts as resolvable.
+    const knownEnv: Record<string, string> = { ...(process.env as Record<string, string>) };
+    for (const key of this.plugin.settings.secretEnvKeys ?? []) knownEnv[key] = 'set';
+
+    // ── header: title, health, the one Add button ──
+    const head = containerEl.createDiv({ cls: 'ct-mcp-head' });
+    const titleWrap = head.createDiv();
+    titleWrap.createEl('h2', { text: 'MCP Servers' });
+    const healthEl = titleWrap.createDiv({ cls: 'ct-mcp-health', attr: { 'aria-live': 'polite' } });
+    head.createEl('button', { cls: 'mod-cta ct-mcp-add', text: '+ Add server', attr: { type: 'button' } })
+      .addEventListener('click', () => new McpServerModal(this.app, this.plugin, null, () => refreshAll()).open());
+
+    const listSec = containerEl.createDiv({ cls: 'ct-mcp-section' });
+    const quickSec = containerEl.createDiv({ cls: 'ct-mcp-section' });
+
+    const runsOnHost: RunsOnHost | null = this.plugin.mcpSync ? {
+      app: this.app,
+      engine: this.plugin.mcpSync,
+      daemons,
+      reported: (id) => this.plugin.daemonMcpStatus?.get(id)?.servers,
+      rerender: () => renderList(),
+    } : null;
+
+    const refreshAll = () => { renderList(); renderQuick(); };
+
+    const removeCustom = async (name: string) => {
+      if (!await promptConfirm(this.app, { message: `Remove "${name}"? New threads will no longer get this server. Threads already running are not affected.`, confirmLabel: 'Remove' })) return;
+      const result = deleteMcpServer(this.plugin.settings, name);
+      if (!result.ok) { new Notice(`Could not remove "${name}": ${result.error}`); return; }
+      void this.plugin.saveSettings();
+      this.plugin.onMcpSyncInputsChanged?.();
+      new Notice(`Removed MCP server "${name}".`);
+      refreshAll();
+    };
+    const disconnectOAuth = async (name: string) => {
+      if (!await promptConfirm(this.app, { message: `Disconnect "${name}"? This revokes its tokens and stops the local proxy. You will need to sign in again to reconnect.`, confirmLabel: 'Disconnect' })) return;
+      await this.plugin.oauthMcpRegistry?.disconnect(name);
+      new Notice(`Disconnected "${name}".`);
+      refreshAll();
+    };
+    const removeInvalid = (name: string) => {
+      deleteMcpServer(this.plugin.settings, name);
+      void this.plugin.saveSettings();
+      new Notice(`Removed invalid MCP entry "${name}".`);
+      refreshAll();
+    };
+
+    const renderRow = (ul: HTMLElement, row: McpRowModel, customByName: Map<string, McpServerEntry>) => {
+      const open = this.mcpOpenRows.has(row.id);
+      const li = ul.createEl('li', {
+        cls: `ct-mcp-row${row.attention ? ' is-attention' : ''}${open ? ' is-open' : ''}`,
+        attr: { 'data-server': row.name, 'data-source': row.source },
+      });
+      const detailId = `ct-mcp-detail-${row.source}-${row.name.replace(/[^a-z0-9_-]/gi, '_')}`;
+      const main = li.createDiv({ cls: 'ct-mcp-row-main' });
+      const toggle = main.createEl('button', {
+        cls: 'ct-mcp-row-toggle',
+        attr: { type: 'button', 'aria-expanded': String(open), 'aria-controls': detailId },
+      });
+      toggle.createSpan({ cls: `ct-mcp-ico ct-mcp-ico--${row.kind}`, text: { oauth: '🔐', http: '🌐', sse: '🌐', stdio: '⌘', invalid: '⚠' }[row.kind], attr: { 'aria-hidden': 'true' } });
+      const meta = toggle.createSpan({ cls: 'ct-mcp-meta' });
+      meta.createEl('b', { text: row.name });
+      meta.createSpan({ cls: `ct-mcp-sum${row.kind === 'stdio' ? ' ct-mcp-mono' : ''}`, text: row.summary, attr: { title: row.summary } });
+      toggle.addEventListener('click', () => {
+        li.toggleClass('is-open', !li.hasClass('is-open'));
+        const isOpen = li.hasClass('is-open');
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) this.mcpOpenRows.add(row.id); else this.mcpOpenRows.delete(row.id);
+      });
+
+      main.createSpan({ cls: `ct-mcp-chip ct-mcp-chip--${row.chip.kind}`, text: row.chip.text });
+
+      // Where it runs, at a glance; the checkboxes themselves live in the open row.
+      const customEntry = row.source === 'custom' ? customByName.get(row.name) : undefined;
+      if (row.kind !== 'invalid' && daemons().length > 0) {
+        const remote = daemons().filter((d) => row.source === 'oauth'
+          ? isServerOn(d.hostTools, row.name)
+          : this.plugin.mcpSync?.entryOf(d.id, row.name)?.enabled === true).length;
+        main.createSpan({ cls: 'ct-mcp-pill', text: describeRunsOn(remote) });
       }
-      setting.addToggle(toggle => toggle
-        .setValue(this.plugin.settings.googleWorkspaceMcp?.[service] === true)
-        .onChange(async enabled => {
-          this.plugin.settings.googleWorkspaceMcp = { ...this.plugin.settings.googleWorkspaceMcp, [service]: enabled };
-          await this.plugin.saveSettings();
-          await this.plugin.googleWorkspaceMcp?.configure(this.plugin.settings.googleWorkspaceMcp);
-          googleStatus.setText(this.plugin.googleWorkspaceMcp?.status() ?? 'Google Workspace requires desktop Google Docs Sync with a connected account.');
-        }));
-    }
-    containerEl.createEl('h3', { text: 'Quick connect' });
-    containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text: 'One-click sign-in for well-known remote MCP servers. Each opens the provider\'s consent screen in the Web Viewer; tokens are kept in the OS keychain.',
-    });
-    const quickConnectEl = containerEl.createDiv({ cls: 'ct-oauth-mcp-presets-list' });
-    containerEl.createEl('h3', { text: 'OAuth MCP servers' });
-    containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text:
-        'Remote MCP servers that require their own OAuth sign-in. Connect one with "Add MCP server" ' +
-        'below (choose OAuth), or by asking an agent to call mcp_register_server. Either way the ' +
-        'provider\'s consent screen opens in the Web Viewer; tokens are kept in the OS keychain. ' +
-        'Disconnect revokes them and stops the local proxy.',
-    });
-    const oauthListEl = containerEl.createDiv({ cls: 'ct-oauth-mcp-servers-list' });
-    const renderOAuthList = () => {
-      oauthListEl.empty();
-      const entries = Object.entries(this.plugin.settings.oauthMcpServers ?? {}).sort(([a], [b]) => a.localeCompare(b));
-      if (entries.length === 0) {
-        oauthListEl.createEl('p', { text: 'No OAuth MCP servers connected yet.', cls: 'ct-settings-empty' });
-        return;
+
+      const reauthorize = (btn: ProgressButton) =>
+        reauthorizeFromSettings(this.plugin.oauthMcpRegistry, row.name, btn, 'Re-authorize', refreshAll);
+      const progress = (el: HTMLButtonElement): ProgressButton => ({
+        setDisabled: (d) => { el.disabled = d; },
+        setButtonText: (t) => { el.setText(t); },
+      });
+
+      if (row.primaryAction === 'reauthorize') {
+        const b = main.createEl('button', { cls: 'mod-cta ct-mcp-primary', text: 'Re-authorize', attr: { type: 'button' } });
+        b.addEventListener('click', () => void reauthorize(progress(b)));
+      } else if (row.primaryAction === 'fix-secrets') {
+        const b = main.createEl('button', { cls: 'mod-cta ct-mcp-primary', text: 'Fix in Secrets', attr: { type: 'button' } });
+        b.addEventListener('click', () => this.plugin.openSecretsSettings?.());
       }
-      for (const [name, entry] of entries) {
-        const state = this.plugin.oauthMcpRegistry?.status(name);
-        const { label, tone } = describeOAuthMcpStatus(state);
-        const row = new Setting(oauthListEl).setName(name).setDesc(entry.url);
-        renderOAuthStatusBadge(row.descEl, { label, tone });
-        if (state && state.status !== 'connected' && state.errorMessage) {
-          row.descEl.createDiv({ cls: 'ct-mcp-server-warning', text: state.errorMessage });
-        }
+
+      const kebab = main.createEl('button', {
+        cls: 'clickable-icon ct-mcp-kebab', text: '⋯',
+        attr: { type: 'button', 'aria-label': `Actions for ${row.name}`, 'aria-haspopup': 'menu' },
+      });
+      const edit = () => { if (customEntry) new McpServerModal(this.app, this.plugin, customEntry, () => refreshAll()).open(); };
+      const actions: { title: string; run: () => void; danger?: boolean }[] = row.kind === 'invalid'
+        ? [{ title: 'Remove…', run: () => removeInvalid(row.name), danger: true }]
+        : row.source === 'oauth'
+          ? [{ title: 'Re-authorize', run: () => void reauthorize({ setDisabled: () => undefined, setButtonText: () => undefined }) },
+             { title: 'Disconnect…', run: () => void disconnectOAuth(row.name), danger: true }]
+          : [{ title: 'Edit', run: edit }, { title: 'Remove…', run: () => void removeCustom(row.name), danger: true }];
+      kebab.addEventListener('click', (ev) => {
+        const menu = new Menu();
+        for (const a of actions) menu.addItem((item) => item.setTitle(a.title).onClick(a.run));
+        menu.showAtMouseEvent(ev);
+      });
+
+      // ── detail ──
+      const detail = li.createDiv({ cls: 'ct-mcp-row-detail', attr: { id: detailId } });
+      if (row.message) detail.createDiv({ cls: `ct-mcp-alert ct-mcp-alert--${row.chip.kind === 'warn' ? 'warn' : 'bad'}`, text: row.message, attr: { role: 'status' } });
+      const dl = detail.createEl('dl', { cls: 'ct-mcp-dl' });
+      const field = (label: string, value: string, mono = true) => {
+        dl.createEl('dt', { text: label });
+        dl.createEl('dd', { text: value, cls: mono ? 'ct-mcp-mono' : '' });
+      };
+      if (row.source === 'oauth') {
+        const entry = (this.plugin.settings.oauthMcpServers ?? {})[row.name];
+        field('Type', 'OAuth' + (entry?.grantType === 'client_credentials' ? ' · client credentials' : ' · authorization code'), false);
+        if (entry?.url) field('URL', entry.url);
+        if (entry?.scopes) field('Scopes', entry.scopes);
+        field('Tokens', 'OS keychain', false);
         // An OAuth server signs in through this computer, so it cannot be synced to a daemon; it can be proxied from here.
-        if (visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile).length > 0) {
-          row.settingEl.addClass('ct-mcp-has-runson');
-          renderHostToolsAvailability(row.settingEl, this.proxiedAvailabilityHost(), name,
-            oauthMcpNeedsAttention({ tone }) ? { unavailableReason: 'Re-authorize this server before making it available.' } : {});
+        if (daemons().length > 0) {
+          renderHostToolsAvailability(detail, this.proxiedAvailabilityHost(), row.name,
+            row.primaryAction === 'reauthorize' ? { unavailableReason: 'Re-authorize this server before making it available.' } : {});
         }
-        row.addButton((btn) => {
-          btn.setButtonText('Re-authorize').onClick(() =>
-            reauthorizeFromSettings(this.plugin.oauthMcpRegistry, name, btn, 'Re-authorize', refreshOAuth));
-          if (oauthMcpNeedsAttention({ tone })) btn.setCta();
-        });
-        row.addButton((btn) =>
-          btn.setButtonText('Disconnect').setWarning().onClick(async () => {
-            await this.plugin.oauthMcpRegistry?.disconnect(name);
-            new Notice(`Disconnected "${name}".`);
-            refreshOAuth();
-          }),
-        );
+        const acts = detail.createDiv({ cls: 'ct-mcp-row-actions' });
+        const rb = acts.createEl('button', { text: 'Re-authorize', attr: { type: 'button' } });
+        rb.addEventListener('click', () => void reauthorize(progress(rb)));
+        acts.createEl('button', { text: 'Disconnect…', cls: 'mod-warning', attr: { type: 'button' } })
+          .addEventListener('click', () => void disconnectOAuth(row.name));
+      } else if (customEntry) {
+        field('Type', customEntry.type === 'stdio' ? 'Local command' : `Remote · ${customEntry.type.toUpperCase()}`, false);
+        if (customEntry.type === 'stdio') {
+          field('Command', customEntry.command ?? '');
+          if (customEntry.args?.length) field('Arguments', customEntry.args.join(' '));
+          // Names only: a value may be a literal secret.
+          field('Environment', Object.keys(customEntry.env ?? {}).join(', ') || 'None', Object.keys(customEntry.env ?? {}).length > 0);
+        } else {
+          field('URL', customEntry.url ?? '');
+          field('Headers', Object.keys(customEntry.headers ?? {}).join(', ') || 'None', Object.keys(customEntry.headers ?? {}).length > 0);
+        }
+        const ev = this.plugin.mcpSync?.evaluate(row.name);
+        if (ev && runsOnHost) renderMcpRunsOn(detail, runsOnHost, ev);
+        const acts = detail.createDiv({ cls: 'ct-mcp-row-actions' });
+        acts.createEl('button', { text: 'Edit', attr: { type: 'button' } }).addEventListener('click', edit);
+        acts.createEl('button', { text: 'Remove…', cls: 'mod-warning', attr: { type: 'button' } })
+          .addEventListener('click', () => void removeCustom(row.name));
+      } else {
+        detail.createEl('button', { text: 'Remove…', cls: 'mod-warning', attr: { type: 'button' } })
+          .addEventListener('click', () => removeInvalid(row.name));
       }
     };
+
+    const renderList = () => {
+      listSec.empty();
+      const { servers, invalid } = listMcpServers(this.plugin.settings);
+      const registry = this.plugin.oauthMcpRegistry;
+      const { rows, attention } = buildMcpRows({
+        custom: servers,
+        invalid,
+        oauth: this.plugin.settings.oauthMcpServers ?? {},
+        oauthStatus: (name) => {
+          const state = registry?.status(name);
+          const d = describeOAuthMcpStatus(state);
+          return { ...d, ...(state && state.status !== 'connected' && state.errorMessage ? { errorMessage: state.errorMessage } : {}) };
+        },
+        unresolved: (server) => findUnresolvedPlaceholders(server, knownEnv),
+      });
+      const health = describeMcpHealth(rows.length, attention);
+      healthEl.empty();
+      if (health) {
+        healthEl.createSpan({ cls: `ct-mcp-health-dot ct-mcp-health-dot--${health.tone}` });
+        healthEl.createSpan({ text: health.text, cls: health.tone === 'warn' ? 'ct-mcp-health-warn' : '' });
+      }
+      listSec.createDiv({ cls: 'ct-mcp-sec-title', text: 'Your servers' });
+      if (rows.length === 0) {
+        const empty = listSec.createDiv({ cls: 'ct-mcp-empty' });
+        empty.createEl('strong', { text: 'No servers yet' });
+        empty.createDiv({ cls: 'ct-mcp-sub', text: 'Connect a service in one click below, or add your own. Agents can use them in new threads.' });
+        empty.createEl('button', { cls: 'mod-cta', text: '+ Add server', attr: { type: 'button' } })
+          .addEventListener('click', () => new McpServerModal(this.app, this.plugin, null, () => refreshAll()).open());
+        return;
+      }
+      const customByName = new Map(servers.map((s) => [s.name, s]));
+      const ul = listSec.createEl('ul', { cls: 'ct-mcp-rows' });
+      for (const row of rows) renderRow(ul, row, customByName);
+    };
+
     const runPresetConnect = async (preset: OAuthMcpPreset, credentials?: { clientId: string; clientSecret?: string }) => {
       const registry = this.plugin.oauthMcpRegistry;
       if (!registry) return { success: false, message: 'OAuth MCP registration is unavailable in this context.' };
@@ -4465,187 +4584,86 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       else new Notice(result.message || 'Could not connect this OAuth MCP server.');
       return result;
     };
-    const renderQuickConnect = () => {
-      quickConnectEl.empty();
-      for (const preset of OAUTH_MCP_PRESETS) {
-        const connected = (this.plugin.settings.oauthMcpServers ?? {})[preset.name] !== undefined;
-        const row = new Setting(quickConnectEl).setName(preset.label).setDesc(preset.url);
-        if (connected) {
-          const { label, tone } = describeOAuthMcpStatus(this.plugin.oauthMcpRegistry?.status(preset.name));
-          renderOAuthStatusBadge(row.descEl, { label, tone });
-          row.addButton((btn) => {
-            btn.setButtonText('Re-authorize').onClick(() =>
-              reauthorizeFromSettings(this.plugin.oauthMcpRegistry, preset.name, btn, 'Re-authorize', refreshOAuth));
-            if (oauthMcpNeedsAttention({ tone })) btn.setCta();
-          });
-        } else if (preset.requiresClientId || preset.requiresClientSecret) {
-          row.descEl.createEl('br');
-          row.descEl.createEl('span', { text: 'Needs your own Client ID' + (preset.requiresClientSecret ? ' and secret.' : '.') });
-        }
-        row.addButton((btn) => {
-          if (connected) {
-            btn.setButtonText('Disconnect').setWarning().onClick(async () => {
-              await this.plugin.oauthMcpRegistry?.disconnect(preset.name);
-              new Notice(`Disconnected "${preset.name}".`);
-              refreshOAuth();
-            });
+
+    const renderQuick = () => {
+      quickSec.empty();
+      const presets = unconnectedPresets(OAUTH_MCP_PRESETS, this.plugin.settings.oauthMcpServers);
+      if (presets.length === 0) return;
+      const title = quickSec.createDiv({ cls: 'ct-mcp-sec-title', text: 'Quick connect' });
+      title.createSpan({ cls: 'ct-mcp-sec-note', text: 'One-click sign-in. Tokens stay in the OS keychain.' });
+      const grid = quickSec.createDiv({ cls: 'ct-mcp-cards' });
+      for (const preset of presets) {
+        const needsCreds = preset.requiresClientId || preset.requiresClientSecret;
+        const card = grid.createEl('button', { cls: 'ct-mcp-card', attr: { type: 'button', 'data-preset': preset.id } });
+        card.createEl('b', { text: preset.label });
+        card.createSpan({ cls: 'ct-mcp-sub', text: needsCreds ? 'Needs your own client ID' + (preset.requiresClientSecret ? ' and secret' : '') : stripScheme(preset.url) });
+        card.createSpan({ cls: 'ct-mcp-card-go', text: needsCreds ? 'Set up →' : 'Connect →' });
+        card.addEventListener('click', async () => {
+          if (needsCreds) {
+            new OAuthPresetCredentialsModal(this.app, preset, async (credentials) => {
+              const result = await runPresetConnect(preset, credentials);
+              if (result.success) refreshAll();
+              return result;
+            }).open();
             return;
           }
-          btn.setButtonText('Connect').onClick(async () => {
-            if (preset.requiresClientId || preset.requiresClientSecret) {
-              new OAuthPresetCredentialsModal(this.app, preset, async (credentials) => {
-                const result = await runPresetConnect(preset, credentials);
-                if (result.success) refreshOAuth();
-                return result;
-              }).open();
-              return;
-            }
-            btn.setDisabled(true).setButtonText('Connecting…');
-            const result = await runPresetConnect(preset);
-            if (result.success) refreshOAuth(); else btn.setDisabled(false).setButtonText('Connect');
-          });
+          card.disabled = true;
+          card.querySelector<HTMLElement>('.ct-mcp-card-go')?.setText('Connecting…');
+          const result = await runPresetConnect(preset);
+          if (result.success) refreshAll(); else { card.disabled = false; card.querySelector<HTMLElement>('.ct-mcp-card-go')?.setText('Connect →'); }
         });
       }
     };
-    const refreshOAuth = () => { renderQuickConnect(); renderOAuthList(); };
-    refreshOAuth();
 
-    containerEl.createEl('h3', { text: 'Custom MCP servers' });
-    containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text:
-        'External MCP servers merged into every new thread this plugin starts, on both the Claude ' +
-        'and Codex harnesses. These are stored in this plugin\'s own data.json and are injected ' +
-        'into each session at runtime — they are not written to ~/.claude/, and the `claude` CLI ' +
-        'does not see them. Changes apply to new threads only; sessions already running are unaffected.',
-    });
-    containerEl.createEl('p', {
-      cls: 'setting-item-description',
-      text:
-        'Use ${VAR_NAME} anywhere in a header, URL, or env value to reference a secret, then ' +
-        'register that name under Settings → Secrets. A server whose placeholders cannot be ' +
-        'resolved is skipped rather than started with blank values.',
-    });
-
-    // Presence check only — the settings UI never reads secret values out of the
-    // keychain. A name registered under Settings → Secrets counts as resolvable.
-    const knownEnv: Record<string, string> = { ...(process.env as Record<string, string>) };
-    for (const key of this.plugin.settings.secretEnvKeys ?? []) knownEnv[key] = 'set';
-
-    const listEl = containerEl.createDiv({ cls: 'ct-mcp-servers-list' });
-    const runsOnHost: RunsOnHost | null = this.plugin.mcpSync ? {
-      app: this.app,
-      engine: this.plugin.mcpSync,
-      daemons: () => visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile),
-      reported: (id) => this.plugin.daemonMcpStatus?.get(id)?.servers,
-      rerender: () => renderList(),
-    } : null;
-    const renderList = () => {
-      listEl.empty();
-      const { servers, invalid } = listMcpServers(this.plugin.settings);
-
-      if (servers.length === 0 && invalid.length === 0) {
-        listEl.createEl('p', { text: 'No MCP servers configured yet.', cls: 'ct-settings-empty' });
-        return;
-      }
-
-      for (const server of servers) {
-        const summary =
-          server.type === 'stdio'
-            ? [server.command, ...(server.args ?? [])].filter(Boolean).join(' ')
-            : (server.url ?? '');
-
-        const row = new Setting(listEl)
-          .setName(server.name)
-          .setDesc(summary || '(not configured)');
-
-        row.nameEl.createEl('span', {
-          cls: `ct-mcp-type-badge ct-mcp-type-badge--${server.type}`,
-          text: server.type,
-        });
-
-        const missing = findUnresolvedPlaceholders(server, knownEnv);
-        if (missing.length > 0) {
-          row.descEl.createEl('br');
-          row.descEl.createEl('span', {
-            cls: 'ct-mcp-server-warning',
-            text:
-              `Will be skipped: ${missing.map((m) => '${' + m + '}').join(', ')} ` +
-              `${missing.length === 1 ? 'is' : 'are'} not registered under Settings → Secrets.`,
-          });
-        }
-
-        row.addButton((btn) =>
-          btn.setButtonText('Edit').onClick(() => {
-            new McpServerModal(this.app, this.plugin, server, () => renderList()).open();
-          }),
-        );
-
-        // Where else this server may run: the remote daemons the user can opt it in for.
-        const syncEngine = this.plugin.mcpSync;
-        if (syncEngine) {
-          const ev = syncEngine.evaluate(server.name);
-          if (ev) {
-            row.settingEl.addClass('ct-mcp-has-runson');
-            if (runsOnHost) renderMcpRunsOn(row.settingEl, runsOnHost, ev);
-          }
-        }
-
-        row.addButton((btn) =>
-          btn.setButtonText('Remove').setWarning().onClick(() => {
-            const result = deleteMcpServer(this.plugin.settings, server.name);
-            if (!result.ok) {
-              new Notice(`Could not remove "${server.name}": ${result.error}`);
-              return;
-            }
-            void this.plugin.saveSettings();
-            this.plugin.onMcpSyncInputsChanged?.();
-            new Notice(`Removed MCP server "${server.name}".`);
-            renderList();
-          }),
-        );
-      }
-
-      // Entries that failed validation are shown rather than silently dropped,
-      // so hand-edited data.json damage is visible and removable.
-      for (const name of invalid) {
-        const row = new Setting(listEl)
-          .setName(name)
-          .setDesc('Not a valid MCP server entry — it will be skipped. Remove it, or fix it in data.json.');
-        row.nameEl.createEl('span', {
-          cls: 'ct-mcp-type-badge ct-mcp-type-badge--unknown',
-          text: 'invalid',
-        });
-        row.addButton((btn) =>
-          btn.setButtonText('Remove').setWarning().onClick(() => {
-            deleteMcpServer(this.plugin.settings, name);
-            void this.plugin.saveSettings();
-            new Notice(`Removed invalid MCP entry "${name}".`);
-            renderList();
-          }),
-        );
-      }
-    };
-    renderList();
+    refreshAll();
     // The engine reports progress (synced, failed, needs an admin token) as it learns it; redraw the list when it does.
     this.mcpSyncUnsub?.();
-    this.mcpSyncUnsub = this.plugin.mcpSync?.onChange(() => { if (listEl.isConnected) renderList(); }) ?? null;
+    this.mcpSyncUnsub = this.plugin.mcpSync?.onChange(() => { if (listSec.isConnected) renderList(); }) ?? null;
     // Which daemons need an admin token is learned by asking (harmlessly) once each is connected.
     if (this.plugin.mcpSync) {
-      for (const d of visibleDaemons(this.plugin.settings.remoteDaemons ?? [], Platform.isMobile)) void this.plugin.mcpSync.probeAdmin(d.id);
+      for (const d of daemons()) void this.plugin.mcpSync.probeAdmin(d.id);
     }
 
-    new Setting(containerEl)
-      .addButton((btn) =>
-        btn.setButtonText('Add MCP server').setCta().onClick(() => {
-          // Refresh both lists: the modal can now land an entry in either
-          // `mcpServers` (stdio/http/sse) or `oauthMcpServers` (oauth).
-          new McpServerModal(this.app, this.plugin, null, () => {
-            renderList();
-            renderOAuthList();
-          }).open();
-        }),
-      );
+    // ── Google Workspace: one compact, collapsed group ──
+    const gwSec = containerEl.createDiv({ cls: 'ct-mcp-section' });
+    gwSec.createDiv({ cls: 'ct-mcp-sec-title', text: 'Google Workspace' });
+    const gw = gwSec.createEl('details', { cls: 'ct-mcp-gw' });
+    const services = [['docs', 'Docs'], ['drive', 'Drive'], ['sheets', 'Sheets'], ['slides', 'Slides'], ['gmail', 'Gmail'], ['calendar', 'Calendar']] as const;
+    const onCount = () => services.filter(([s]) => this.plugin.settings.googleWorkspaceMcp?.[s] === true).length;
+    const gwSummary = gw.createEl('summary');
+    gwSummary.createEl('b', { text: 'Google tools' });
+    const gwCount = gwSummary.createSpan({ cls: 'ct-mcp-sub', text: `${onCount()} of ${services.length} on` });
+    const googleStatus = gw.createDiv({
+      cls: 'ct-mcp-sub',
+      text: this.plugin.googleWorkspaceMcp?.status() ?? 'Google Workspace requires desktop Google Docs Sync with a connected account.',
+    });
+    const gwGrid = gw.createDiv({ cls: 'ct-mcp-gw-grid' });
+    for (const [service, label] of services) {
+      const setting = new Setting(gwGrid).setName(label);
+      if (service === 'gmail') setting.setDesc(MAIL_CALENDAR_DESC.gmail);
+      if (service === 'calendar') setting.setDesc(MAIL_CALENDAR_DESC.calendar);
+      if (this.plugin.settings.googleWorkspaceMcp?.[service] === true && daemons().length > 0) {
+        setting.settingEl.addClass('ct-mcp-has-runson');
+        renderHostToolsAvailability(setting.settingEl, this.proxiedAvailabilityHost(), `google-${service}`);
+      }
+      setting.addToggle(toggle => toggle
+        .setValue(this.plugin.settings.googleWorkspaceMcp?.[service] === true)
+        .onChange(async enabled => {
+          this.plugin.settings.googleWorkspaceMcp = { ...this.plugin.settings.googleWorkspaceMcp, [service]: enabled };
+          await this.plugin.saveSettings();
+          await this.plugin.googleWorkspaceMcp?.configure(this.plugin.settings.googleWorkspaceMcp);
+          googleStatus.setText(this.plugin.googleWorkspaceMcp?.status() ?? 'Google Workspace requires desktop Google Docs Sync with a connected account.');
+          gwCount.setText(`${onCount()} of ${services.length} on`);
+        }));
+    }
+    gw.createDiv({ cls: 'ct-mcp-sub', text: 'Uses your Google Docs Sync connection. Selected services apply to new threads, including scheduled ones. Disabling a service revokes existing Google connections. After reconnecting or changing auth hosts, start a new thread. Requires Google Workspace Developer Preview enrollment and the service APIs.' });
+
+    // ── how it works: the long explanations, out of the way ──
+    const help = containerEl.createEl('details', { cls: 'ct-mcp-help' });
+    help.createEl('summary', { text: 'How MCP servers are used' });
+    help.createEl('p', { text: 'Servers here are merged into every new thread this plugin starts, on both the Claude and Codex harnesses. They are kept in this plugin\'s own data.json and injected at runtime; they are not written to ~/.claude/, so the claude CLI does not see them. Changes apply to new threads only.' });
+    help.createEl('p', { text: 'Use ${VAR_NAME} in a header, URL, or env value to reference a secret, then register that name under Settings → Secrets. A server whose placeholders cannot be resolved is skipped rather than started with blank values.' });
+    help.createEl('p', { text: 'OAuth tokens are kept in the OS keychain. Disconnect revokes them and stops the local proxy. An agent can also connect a server by calling mcp_register_server.' });
   }
 
   // ── Mobile ──────────────────────────────────────────────────────────────
