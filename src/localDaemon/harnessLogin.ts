@@ -4,7 +4,7 @@
  * - `codex login --device-auth` prints a verification URL and a one-time code, waits until the user approves the page,
  *   and writes `~/.codex/auth.json` itself.
  * - `agy acp --login` prints a Google OAuth URL over plain stdio (no pseudo-terminal needed), reads the authorization
- *   code (or callback URL) on stdin, and writes `~/.gemini/jetski-standalone-oauth-token` itself.
+ *   code (or callback URL) on stdin, and writes its token under `~/.gemini` itself (`antigravity-cli/antigravity-oauth-token` on current builds).
  *
  * In both flows the credential is created INSIDE the container in the daemon user's HOME (`/var/lib/agent-threads/home`,
  * the data volume), so it survives restarts and updates and never touches Geode's settings, keychain or logs.

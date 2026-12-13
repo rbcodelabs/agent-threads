@@ -105,4 +105,35 @@ describe('agent thread creation wiring', () => {
     expect(requestApproval).not.toHaveBeenCalled();
     expect(createThread).not.toHaveBeenCalled();
   });
+
+  describe('host selection', () => {
+    const remoteSource = { cwd: '/srv/repo', projectId: 'project-1', remote: { daemonId: 'daemon-a' } };
+
+    it('stays on the same remote host as the spawning thread without approval', async () => {
+      const { callback, createThread, requestApproval } = setup({ getThread: vi.fn().mockReturnValue(remoteSource) });
+      await callback({ prompt: 'Child' });
+      expect(requestApproval).not.toHaveBeenCalled();
+      expect(createThread).toHaveBeenCalledWith('Child', '/srv/repo', 'project-1');
+    });
+
+    it('asks approval and drops the inherited cwd when moving from a remote parent to :local', async () => {
+      const { callback, createThread, requestApproval } = setup({ getThread: vi.fn().mockReturnValue(remoteSource) });
+      await callback({ prompt: 'Child', runOn: ':local' });
+      expect(requestApproval).toHaveBeenCalledTimes(1);
+      expect(requestApproval.mock.calls[0]![1]).toContain('Run on: :local');
+      expect(createThread).toHaveBeenCalledWith('Child', undefined, 'project-1', ':local');
+    });
+
+    it('asks approval when a local parent requests a daemon, and denial creates nothing', async () => {
+      const { callback, createThread } = setup({ requestApproval: vi.fn().mockResolvedValue(false) });
+      await expect(callback({ prompt: 'Child', runOn: 'daemon-a' })).rejects.toThrow('denied');
+      expect(createThread).not.toHaveBeenCalled();
+    });
+
+    it('does not ask approval when runOn matches the parent host', async () => {
+      const { callback, requestApproval } = setup({ getThread: vi.fn().mockReturnValue(remoteSource) });
+      await callback({ prompt: 'Child', runOn: 'daemon-a' });
+      expect(requestApproval).not.toHaveBeenCalled();
+    });
+  });
 });

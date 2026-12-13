@@ -264,7 +264,7 @@ describe('other creation paths in main.ts', () => {
     const plugin = {
       managedPolicy: source(policy({ machine: { enabled: false } })),
       settings: { ...DEFAULT_SETTINGS },
-      manager: { createThread: vi.fn(), getThread: () => undefined },
+      manager: { createThread: vi.fn(), getThread: () => undefined, policyTargetFor: () => ({ kind: 'machine' }) },
     };
     expect(() => ClaudeThreadsPlugin.prototype.createThreadFromAgent.call(plugin, 'creator', 'title')).toThrow(ManagedPolicyError);
     expect(plugin.manager.createThread).not.toHaveBeenCalled();

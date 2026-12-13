@@ -29,17 +29,6 @@ export const CLAUDE_FAMILY_ALIASES: ReadonlyArray<{ value: string; family: strin
 ];
 
 /**
- * Used when the SDK catalog has not been discovered yet (no session has run).
- * Mirrors the FALLBACK_MODELS list in SettingsTab.
- */
-export const FALLBACK_RESOLVED: Record<string, string> = {
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
-  haiku: 'claude-haiku-5-5',
-  fable: 'claude-fable-5-1',
-};
-
-/**
  * Parses a Claude model id into family and version. Accepts first-party ids
  * (`claude-opus-4-8`, `claude-haiku-4-5-20251001`, `claude-sonnet-5[1m]`) and
  * cloud-provider forms (`us.anthropic.claude-opus-5-5`,
@@ -84,14 +73,14 @@ export function activeModelLabel(modelId: string): string {
  * What a family alias points at. Uses the catalog alias entry when the SDK
  * lists one; otherwise the catalog row the CLI names after the bare family
  * ("Opus", "Fable"), which is how it marks the current release on Bedrock
- * and Vertex, where the alias entry is omitted. Falls back to built-ins.
+ * and Vertex, where the alias entry is omitted. Undefined when the catalog does not say.
  */
 function resolvedIdForAlias(alias: string, catalog: readonly ModelCatalogEntry[]): string | undefined {
   const direct = catalog.find((m) => m.value === alias);
-  if (direct) return direct.resolvedModel ?? FALLBACK_RESOLVED[alias];
+  if (direct) return direct.resolvedModel;
   const family = CLAUDE_FAMILY_ALIASES.find((a) => a.value === alias)?.family;
   const named = family ? catalog.find((m) => m.displayName === family) : undefined;
-  return named ? named.resolvedModel ?? named.value : FALLBACK_RESOLVED[alias];
+  return named ? named.resolvedModel ?? named.value : undefined;
 }
 
 /**
@@ -107,48 +96,15 @@ export function catalogModelLabel(m: ModelCatalogEntry): string {
   return /\[1m\]$/i.test(id) || /\[1m\]$/i.test(m.value) ? `${base} (1M context)` : base;
 }
 
-/** Numeric [major, minor] for a version string like "5" or "4.10". */
-function versionParts(version: string): [number, number] {
-  const [major, minor] = version.split('.');
-  return [Number(major), minor ? Number(minor) : 0];
-}
-
-function compareVersions(a: string, b: string): number {
-  const [aMajor, aMinor] = versionParts(a);
-  const [bMajor, bMinor] = versionParts(b);
-  return aMajor - bMajor || aMinor - bMinor;
-}
-
 /**
- * Highest version known for a family across the catalog (value and
- * resolvedModel of every row) and the built-in fallback.
- */
-function highestKnownVersion(family: string, aliasValue: string, catalog: readonly ModelCatalogEntry[]): string | undefined {
-  const ids: Array<string | undefined> = [FALLBACK_RESOLVED[aliasValue]];
-  for (const m of catalog) ids.push(m.value, m.resolvedModel);
-  let best: string | undefined;
-  for (const id of ids) {
-    const parsed = parseClaudeModelId(id);
-    if (!parsed || parsed.family !== family) continue;
-    if (!best || compareVersions(parsed.version, best) > 0) best = parsed.version;
-  }
-  return best;
-}
-
-/**
- * Label for a family alias: "Opus 4.8 (latest)", or plain "Opus" if the version
- * is unknown. "(latest)" is only claimed when the alias resolves to the newest
- * version we know of; on Bedrock the alias can resolve to an older pinned model,
- * in which case the label states that version without the tag.
+ * Label for a family alias: "Opus 5.5" from what the catalog says the alias resolves to, or plain "Opus" when the
+ * catalog does not say. No version is hardcoded and nothing is called "latest": we only report what the CLI reports.
  */
 export function aliasLabel(alias: string, catalog: readonly ModelCatalogEntry[] = []): string {
   const entry = CLAUDE_FAMILY_ALIASES.find((a) => a.value === alias);
   if (!entry) return alias;
   const version = modelVersionFromId(resolvedIdForAlias(alias, catalog));
-  if (!version) return entry.family;
-  const highest = highestKnownVersion(entry.family, alias, catalog);
-  const isLatest = !highest || compareVersions(version, highest) >= 0;
-  return `${entry.family} ${version}${isLatest ? ' (latest)' : ''}`;
+  return version ? `${entry.family} ${version}` : entry.family;
 }
 
 /**

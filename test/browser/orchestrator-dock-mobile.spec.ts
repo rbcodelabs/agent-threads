@@ -378,7 +378,7 @@ test.describe('D1b: worst-case first card (long title, 3-line detail, 3 buttons)
       expect(names, `${label}: compact form`).toEqual(['Deny', 'Review in thread']);
       expect(m.hiddenApprovals.length, `${label}: Allow / Always exist but are not displayed`).toBeGreaterThan(0);
     } else {
-      expect(names, `${label}: full form`).toEqual(['Deny', 'Allow', 'Always']);
+      expect(names, `${label}: full form`).toEqual(['Deny', 'Allow', 'Always \u25BE']);
     }
     for (const b of m.buttons) {
       expect(b.t, `${label}: ${b.name} below the sticky heading`).toBeGreaterThanOrEqual(m.bar.b - eps);

@@ -5,7 +5,7 @@ import { saveThenAck } from './remote/persistAck';
 import { DaemonMcpStatusStore } from './mcpStatus';
 import { Plugin, ItemView, WorkspaceLeaf, App, FileSystemAdapter, Notice, Platform, normalizePath, TFile, Modal, type EventRef, type Menu } from 'obsidian';
 import { checkClaudeCli, createDefaultCliProbeDeps, describeCliProblems, findMissingKnownModels, type CliInfo, type CliProblem } from './cliVersion';
-import { FALLBACK_RESOLVED } from './modelOptions';
+import { CLAUDE_FAMILY_ALIASES } from './modelOptions';
 import { createClaudeThreadsApiV1, ClaudeThreadsApiError, type ClaudeThreadsApiService, type ClaudeThreadsApiV1, type CreateThreadInput, type OrchestratorSnapshot, type OrchestratorTarget } from './PublicApi';
 import { createPublicThreadLifecycle } from './publicThreadLifecycle';
 import { promptConfirm } from './confirmModal';
@@ -306,6 +306,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   private settingSectionTabs = new Map<SettingsTabId, ClaudeThreadsSettingTab>();
   private projectsSectionId?: string;
   private remoteSectionId?: string;
+  private secretsSectionId?: string;
   /** Stable peer-plugin entry point. Its v1 generation is revoked on unload. */
   api!: { readonly v1: ClaudeThreadsApiV1 };
   settings!: PluginSettings;
@@ -599,6 +600,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
         this.settingSectionTabs.set(section.id, tab);
         if (section.id === 'projects') this.projectsSectionId = tabId;
         if (section.id === 'remote') this.remoteSectionId = tabId;
+        if (section.id === 'secrets') this.secretsSectionId = tabId;
       }
     } else {
       this.settingTab = new ClaudeThreadsSettingTab(this.app, this);
@@ -917,7 +919,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
           createThread: createAgentThreadCallback({
             sourceThreadId: threadId,
             getThread: id => this.manager.getThread(id),
-            createThread: (title, cwd, projectId) => this.createThreadFromAgent(threadId, title, cwd, projectId),
+            createThread: (title, cwd, projectId, runOn) => this.createThreadFromAgent(threadId, title, cwd, projectId, runOn),
             saveSettings: () => this.saveSettings(),
             sendMessage: (id, prompt) => this.manager.sendMessage(id, prompt),
             requestApproval: (toolName, detail) => this.manager.requestToolApproval(threadId, toolName, detail),
@@ -2376,11 +2378,33 @@ export default class ClaudeThreadsPlugin extends Plugin {
   }
 
   /** A thread an agent creates via threads_create; it inherits the creator's denylist. */
-  createThreadFromAgent(creatorThreadId: string, title: string, cwd?: string, projectId?: string): Thread {
-    // Synchronous, so the last policy snapshot (the creator's own send just read it); the fresh check is at send.
-    assertLaunchAllowed(this.managedPolicy?.peek(), { kind: 'machine' }, this.settings.agentHarness ?? 'claude');
-    const thread = this.manager.createThread(title, cwd, projectId);
+  createThreadFromAgent(creatorThreadId: string, title: string, cwd?: string, projectId?: string, runOn?: string): Thread {
     const creator = this.manager.getThread(creatorThreadId);
+    // Same host as the spawning thread unless the agent asked for another (':local' or a daemon id).
+    const daemonId = runOn === undefined ? creator?.remote?.daemonId : runOn === RUN_ON_LOCAL_TARGET ? undefined : runOn;
+    const harness = creator?.agentHarness ?? this.settings.agentHarness ?? 'claude';
+    // Synchronous, so the last policy snapshot (the creator's own send just read it); the fresh check is at send.
+    assertLaunchAllowed(this.managedPolicy?.peek(), this.manager.policyTargetFor(daemonId), harness);
+    let thread: Thread;
+    if (daemonId) {
+      const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
+      if (!daemon) throw new Error(`Unknown run-on target "${daemonId}". Use ':local' or a configured daemon id.`);
+      let remoteCwd = cwd;
+      if (!remoteCwd) {
+        const project = projectId ? this.manager.getProject(projectId) : undefined;
+        const localCwd = project ? this.manager.getProjectCwd(project) : this.getEffectiveCwd();
+        remoteCwd = suggestRemoteCwd(daemon, localCwd, this.manager.vaultRoot).cwd || daemon.defaultCwdRoot || '';
+      }
+      const normalized = normalizeRemoteCwd(remoteCwd);
+      if (!normalized.ok) throw new Error(`No usable working directory on ${daemon.name}; pass cwd.`);
+      thread = this.manager.createRemoteThread(
+        title,
+        { daemonId, remoteCwd: normalized.cwd, clientId: this.settings.remoteClientId ?? 'unknown', agentHarness: harness },
+        projectId,
+      );
+    } else {
+      thread = this.manager.createThread(title, cwd ?? (runOn === RUN_ON_LOCAL_TARGET ? this.getEffectiveCwd() : undefined), projectId);
+    }
     if (creator?.disallowedTools?.length) {
       thread.disallowedTools = mergeDisallowedTools(thread.disallowedTools, creator.disallowedTools);
     }
@@ -3916,7 +3940,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   getClaudeCliProblems(): CliProblem[] {
     if (Platform.isMobile) return [];
     const info = this.claudeCliInfo?.binaryPath === this.settings.claudeBinaryPath ? this.claudeCliInfo : undefined;
-    const missing = findMissingKnownModels(this.discoveredModelsByHarness.claude, Object.values(FALLBACK_RESOLVED));
+    const missing = findMissingKnownModels(this.discoveredModelsByHarness.claude, CLAUDE_FAMILY_ALIASES.map((a) => a.family));
     return describeCliProblems(info, missing);
   }
 
@@ -3956,7 +3980,30 @@ export default class ClaudeThreadsPlugin extends Plugin {
     if (Platform.isMobile) return [];
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { probeHarnessModels } = require('./harnessModelProbe') as typeof import('./harnessModelProbe');
-    const models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+    const adapter = this.app.vault.adapter;
+    const hasLocalDaemon = (this.settings.remoteDaemons ?? []).some((d) => d.managed === 'local-container');
+    let models: CachedHarnessModel[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { CONTAINER_PROBE_HARNESSES, containerProbeDeps } = require('./localDaemon/modelProbe') as typeof import('./localDaemon/modelProbe');
+    if (hasLocalDaemon && adapter instanceof FileSystemAdapter && (CONTAINER_PROBE_HARNESSES as readonly string[]).includes(harness)) {
+      // Container-only setups have no host CLI: ask the copy baked into the local daemon image first.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { containerNameFor } = require('./localDaemon/spec') as typeof import('./localDaemon/spec');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { runnerEnv } = require('./containerCli') as typeof import('./containerCli');
+      try {
+        models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd(), containerProbeDeps(containerNameFor(adapter.getBasePath()), runnerEnv()));
+      } catch (err) {
+        debugLog(`[Agent Threads] container model probe for ${harness} failed: ${err instanceof Error ? err.message : String(err)}`);
+        try {
+          models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+        } catch {
+          throw new Error(`Could not read models from the local daemon container (${err instanceof Error ? err.message : String(err)}). Start the daemon (open a thread that runs on it) and try again.`);
+        }
+      }
+    } else {
+      models = await probeHarnessModels(harness, this.settings, this.getEffectiveCwd());
+    }
     if (models.length > 0) {
       this.recordDiscoveredModels(harness, models, 'replace');
     }
@@ -4122,6 +4169,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
       getUrlPolicy: () => ({ allowPrivateNetwork: this.settings.agentBrowserAllowPrivateNetwork ?? false }),
       // Only reached when the pool is capable, i.e. desktop, where fs exists.
       saveSink: this.saveSinkModule().createFsSaveSink(),
+      // Only when the host has the handoff UI (Geode popup bridge present); otherwise the tool is not offered.
+      requestHandoff: this.loginHandoff?.available ? (reason) => this.loginHandoff!.requestTakeover(threadId, reason) : undefined,
     });
   }
 
@@ -4374,6 +4423,37 @@ export default class ClaudeThreadsPlugin extends Plugin {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
     setting?.open();
     setting?.openTabById(this.remoteSectionId || this.manifest.id);
+  }
+
+  /**
+   * Settings, MCP, "Test connection": start (or reach) one custom server the way a thread would, list its tools, and say what
+   * happened. Desktop only. Secret values resolve the server's own ${NAME} placeholders in memory and are scrubbed from the
+   * report; the child process gets this app's environment plus only the env the server itself declares.
+   */
+  async testMcpServer(entry: import('./mcpServerStore').McpServerEntry): Promise<import('./mcpConnectionTest').McpTestResult> {
+    if (Platform.isMobile) return { ok: false, message: 'Testing a server runs on desktop only.', elapsedMs: 0 };
+    const secrets = this.manager.secretEnvResolver?.(undefined) ?? {};
+    const env = { ...(process.env as Record<string, string>), ...secrets };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { testMcpServer } = require('./mcpConnectionTest') as typeof import('./mcpConnectionTest');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ExternalMcpClientPool } = require('./antigravityMcpFallback') as typeof import('./antigravityMcpFallback');
+    return testMcpServer(entry, Object.keys(secrets), {
+      env,
+      makePool: (servers) => new ExternalMcpClientPool({
+        servers: servers as Record<string, import('./HarnessSession').HarnessMcpServerConfig>,
+        cwd: this.getEffectiveCwd(),
+        env: process.env as Record<string, string>,
+      }),
+    });
+  }
+
+  /** Open Settings → Secrets (used by the MCP list's "Fix in Secrets" action). */
+  openSecretsSettings(): void {
+    (this.settingSectionTabs.get('secrets') ?? this.settingTab)?.showSection('secrets');
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    setting?.open();
+    setting?.openTabById(this.secretsSectionId || this.manifest.id);
   }
 
   /** Open Settings → Projects with a blank new-project draft. */

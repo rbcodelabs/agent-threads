@@ -88,7 +88,7 @@ shows whether the CLI is in the image and whether it is signed in (checked while
 - **Antigravity:** **Sign in to Antigravity** runs `/opt/harnesses/bin/agy acp --login` inside the container over plain
   stdio: it opens the Google OAuth page in your browser, asks you to paste the authorization code (or callback URL) shown
   after approving, and sends that code to `agy`'s stdin so the CLI writes its OAuth token into the daemon's HOME in the
-  data volume (`~/.gemini/jetski-standalone-oauth-token` under `/var/lib/agent-threads/home`). Geode never stores or logs
+  data volume (`~/.gemini/antigravity-cli/antigravity-oauth-token` under `/var/lib/agent-threads/home`). Geode never stores or logs
   the code or token. You can also supply `GEMINI_API_KEY` via the project's Extra environment variables / keychain secrets,
   or run the printed `container exec` line in a terminal.
 - **OpenCode:** `opencode auth login` is an interactive provider picker with no headless mode, so the panel does not run
@@ -147,7 +147,7 @@ that write, schedule or touch secrets are off for every daemon unless you switch
 `browser_navigate` forwards `localhost` URLs of a server the agent started in the container to a loopback port on this
 Mac (relay through `container exec`, loopback only), so the page opens; start such servers in the background.
 
-**Always allow a command prefix (`host_exec`).** For a simple command the card also offers **Always allow `<prefix>`**:
+**Always allow a command prefix (`host_exec`).** The card's **Always ▾** control opens a short list: **This session** (any command, this thread only, held in memory until reload), **`<prefix>`** (saved) when the command is simple, and **Every session** for ordinary tools (not `host_exec`). For a simple command the list offers **`<prefix>`**:
 the program (`ls`, `brew`), or program plus subcommand for `npm`, `pnpm`, `yarn`, `git` and `cargo` (`git status`,
 `npm test`, `npm run build`). Later `host_exec` calls from **that same daemon** whose command splits into the same leading tokens run on this computer
 without a card; matching is on whole tokens, so `git status` covers `git status -sb` but not `git push`, `git-lfs` or
@@ -921,7 +921,7 @@ Requirements and behaviour:
 
 ## MCP servers synced from the app
 
-Settings, MCP lists a **Runs on** line under each Custom MCP server: This computer, plus a checkbox per remote daemon. Ticking
+Settings, MCP shows a **Runs on** block when you open a Custom MCP server's row (the collapsed row summarises it, for example "This computer +2"): This computer, plus a checkbox per remote daemon. Ticking
 one runs that server on the daemon for every thread there (Claude, Codex and OpenCode alike: the daemon hands one resolved
 server map to whichever harness a session uses). Nothing is synced until you tick it.
 

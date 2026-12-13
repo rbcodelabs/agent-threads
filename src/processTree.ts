@@ -129,13 +129,16 @@ export function terminateProcessTree(
 export function createClaudeProcessGroupSpawner(
   onStderr?: (data: string) => void,
   graceMs = DEFAULT_KILL_GRACE_MS,
+  /** Rewrites what is spawned, e.g. to run the CLI through `container exec` instead of on the host. */
+  rewrite?: (options: ClaudeSpawnOptions) => { command: string; args: string[]; env?: Record<string, string | undefined> },
 ): (options: ClaudeSpawnOptions) => SpawnedProcess {
   return (options: ClaudeSpawnOptions): SpawnedProcess => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { spawn } = require('child_process') as typeof import('child_process');
-    const child = spawn(options.command, options.args, {
-      cwd: options.cwd,
-      env: options.env as NodeJS.ProcessEnv,
+    const target = rewrite ? rewrite(options) : undefined;
+    const child = spawn(target?.command ?? options.command, target?.args ?? options.args, {
+      cwd: target ? undefined : options.cwd,
+      env: (target?.env ?? options.env) as NodeJS.ProcessEnv,
       stdio: ['pipe', 'pipe', 'pipe'],
       ...processGroupSpawnOptions(),
     });
