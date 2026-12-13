@@ -10,14 +10,14 @@ import type { ThreadManager } from './ThreadManager';
 import { canAlwaysAllow, isHostExecPermission, summarizePermissionDetail } from './permissionDetail';
 import { recordAlwaysAllow, type AlwaysAllowSettings } from './remoteAlwaysAllow';
 import { canAllowForSession } from './sessionAllow';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
+import { addHostExecPrefixForDaemon, hostExecAlwaysAllowOffer, hostExecPrefixScopeFor, type HostExecPrefixSettings } from './hostExecPrefix';
 
 export { summarizePermissionDetail };
 
 export interface PermissionButtonDeps {
   manager: Pick<ThreadManager, 'resolvePermission' | 'getRemoteScope' | 'allowToolForSession'>;
   /** Read at click time, not build time: the settings object may be replaced after the buttons are built. */
-  getSettings(): AlwaysAllowSettings & { hostExecAlwaysAllowedPrefixes: string[] };
+  getSettings(): AlwaysAllowSettings & HostExecPrefixSettings & { remoteDaemons?: ReadonlyArray<{ id: string; managed?: string }> };
   saveSettings(): Promise<void>;
   /** hostExecState(managedPolicy.peek()).allowAlways, read when the buttons are built. */
   hostExecAllowAlways: boolean;
@@ -97,7 +97,7 @@ export interface AlwaysChoice {
 
 export interface AlwaysChoiceDeps {
   manager: Pick<ThreadManager, 'getRemoteScope' | 'allowToolForSession'>;
-  getSettings(): AlwaysAllowSettings & { hostExecAlwaysAllowedPrefixes: string[] };
+  getSettings(): AlwaysAllowSettings & HostExecPrefixSettings & { remoteDaemons?: ReadonlyArray<{ id: string; managed?: string }> };
   saveSettings(): Promise<void>;
   /** hostExecState(managedPolicy.peek()).allowAlways */
   hostExecAllowAlways: boolean;
@@ -128,7 +128,12 @@ export function buildAlwaysChoices(
       label: `\`${prefix}\``,
       hint: 'Saved, this command only',
       soloLabel: `Always \`${prefix}\``,
-      run: async () => { if (addHostExecPrefix(deps.getSettings(), prefix)) await deps.saveSettings(); },
+      run: async () => {
+        // Scoped to this thread's daemon when remote, so a standing approval never bleeds across daemons.
+        const settings = deps.getSettings();
+        const scope = hostExecPrefixScopeFor(deps.manager.getRemoteScope(threadId), settings.remoteDaemons);
+        if (addHostExecPrefixForDaemon(settings, scope, prefix)) await deps.saveSettings();
+      },
     });
   }
   if (!pending || canAlwaysAllow(pending.toolName)) {
