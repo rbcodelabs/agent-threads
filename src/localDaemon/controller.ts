@@ -221,7 +221,7 @@ const OP_LABEL: Record<LocalDaemonOpKind, string> = {
   'sign-in': 'Signing in to Claude',
 };
 
-const ACTION_LABEL: Partial<Record<PlanAction, string>> = {
+export const ACTION_LABEL: Partial<Record<PlanAction, string>> = {
   'install-runtime': 'Installing the container runtime',
   'start-runtime': 'Starting the container runtime',
   'pull-image': 'Downloading the daemon image',

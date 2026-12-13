@@ -10,6 +10,7 @@
 import type { CodexUpdatePreview, LocalDaemonProgress, LocalDaemonSnapshot, SignInHandlers } from './controller';
 import type { LocalHarness } from './spec';
 import { LocalDaemonAbortedError } from './provision';
+import { appendDetailLine, friendlyProgress } from './setupFlow';
 import {
   DESCRIBE_KILL,
   DESCRIBE_REMOVE,
@@ -20,7 +21,6 @@ import {
   describeRestart,
   describeSetup,
   describeUpdate,
-  formatProgress,
   type LocalDaemonButtonId,
 } from './view';
 
@@ -102,6 +102,10 @@ export function renderLocalDaemonPanel(parent: HTMLElement, deps: LocalDaemonPan
   const hintEl = root.createDiv('ct-local-daemon-hint setting-item-description');
   const errorEl = root.createDiv('ct-local-daemon-error');
   const progressEl = root.createDiv('ct-local-daemon-progress');
+  const detailsEl = root.createEl('details', { cls: 'ct-local-daemon-details' });
+  detailsEl.createEl('summary', { text: 'Show details' });
+  const detailsPre = detailsEl.createEl('pre');
+  let detailLines: string[] = [];
   const actionsEl = root.createDiv('ct-local-daemon-actions');
   const signInEl = root.createDiv('ct-local-daemon-signin');
 
@@ -133,7 +137,13 @@ export function renderLocalDaemonPanel(parent: HTMLElement, deps: LocalDaemonPan
     const shownError = localError ?? view.error ?? '';
     errorEl.setText(shownError);
     errorEl.toggleClass('is-visible', shownError.length > 0);
-    progressEl.setText(snap.busy ? formatProgress(snap.busy) : '');
+    progressEl.setText(snap.busy ? friendlyProgress(snap.busy) : '');
+    // Raw container output stays out of the way: one friendly headline, the lines behind a collapsed toggle.
+    if (snap.busy) detailLines = appendDetailLine(detailLines, snap.busy.line);
+    else detailLines = [];
+    detailsPre.setText(detailLines.join('\n'));
+    detailsEl.toggleClass('is-visible', detailLines.length > 0);
+    detailsEl.style.display = detailLines.length > 0 ? '' : 'none';
     actionsEl.empty();
     if (view.busy) {
       if (snap.busy?.cancellable !== false) {
@@ -175,6 +185,7 @@ export function renderLocalDaemonPanel(parent: HTMLElement, deps: LocalDaemonPan
     errorEl.setText(shownError);
     errorEl.toggleClass('is-visible', shownError.length > 0);
     progressEl.setText('');
+    detailsEl.style.display = 'none';
     actionsEl.empty();
     for (const b of RECOVERY_BUTTONS) addButton(b, null);
   };

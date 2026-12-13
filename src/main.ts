@@ -114,6 +114,14 @@ import type { SignInResult } from './claudeAuthCli';
 import { McpSyncEngine, normalizeDaemonMcpSync, wireTransport, type McpSyncTransport } from './remote/mcpSync';
 import { LOCAL_DAEMON_ID } from './localDaemon/spec';
 import {
+  LOCAL_DAEMON_ONBOARDING_STEP_ID,
+  LOCAL_DAEMON_SETUP_COMMAND_ID,
+  LOCAL_DAEMON_SETUP_COMMAND_NAME,
+  canOfferLocalDaemon,
+  isLocalDaemonReady,
+  priorityWithLocalDaemonFirst,
+} from './localDaemon/setupFlow';
+import {
   ManagedPolicyService, ManagedPolicyError, assertLaunchAllowed, daemonUseDenial, evaluateLaunch, hostExecState, mobileRemoteAccessAllowed, policyTargetOfDaemon, resolvePolicyBridge,
   type HostExecPolicyAccess, type ThreadExecutionPolicy,
 } from './managedPolicy';
@@ -2010,6 +2018,14 @@ export default class ClaudeThreadsPlugin extends Plugin {
       callback: () => { void this.runChiefOfStaffCommand(); },
     });
 
+    if (Platform.isDesktopApp && this.localDaemon) {
+      this.addCommand({
+        id: LOCAL_DAEMON_SETUP_COMMAND_ID,
+        name: LOCAL_DAEMON_SETUP_COMMAND_NAME,
+        callback: () => { this.openLocalDaemonSetup(); },
+      });
+    }
+
     this.addCommand({
       id: 'open-skills-manager',
       name: 'Open Skills Manager',
@@ -2303,6 +2319,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // peer may call the API from its api-ready handler immediately.
     this.initializePublicApi();
 
+    this.registerLocalDaemonOnboardingStep();
+
     // First-run onboarding for brand-new installs: open the panels, then start a
     // Chief of Staff thread (or show the static guide when that is turned off or
     // fails). Migration guard: a user who already has threads is upgrading from
@@ -2575,6 +2593,84 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // Persist the flag so this never fires again
     this.settings.hasSeenWelcome = true;
     await this.saveSettings();
+
+    // The local daemon is the recommended place to run agents: offer its guided setup once, on a brand-new install.
+    await this.offerLocalDaemonSetup();
+  }
+
+  /** Opens the guided local-daemon setup dialog (Settings keeps the full controls). Desktop only. */
+  openLocalDaemonSetup(): void {
+    const controller = this.localDaemon;
+    if (!controller || !Platform.isDesktopApp) return;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { LocalDaemonSetupModal } = require('./localDaemon/setupModal') as typeof import('./localDaemon/setupModal');
+    new LocalDaemonSetupModal(this.app, {
+      setUp: (opts) => controller.setUp(opts),
+      signIn: (handlers, opts) => controller.signIn(handlers, opts),
+      snapshot: (opts) => controller.snapshot(opts),
+      openUrl: (url) => { window.open(url, '_blank'); },
+      managedBlock: () => daemonUseDenial(this.managedPolicy?.peek(), { kind: 'localDaemon' }),
+      onReady: () => this.makeLocalDaemonDefaultRunOn(),
+    }).open();
+  }
+
+  /**
+   * Once the daemon is ready, new conversations default to it, but only for a user who never chose a "Run on"
+   * order. Returns the sentence the dialog shows.
+   */
+  private async makeLocalDaemonDefaultRunOn(): Promise<string> {
+    const next = priorityWithLocalDaemonFirst(this.settings.runOnPriority, this.settings.remoteDaemons ?? [], Platform.isMobile);
+    if (next) {
+      this.settings.runOnPriority = next;
+      await this.saveSettings();
+      this.daemonRegistry?.refresh();
+      return 'New threads now run here by default. Change it any time in Settings → Remote.';
+    }
+    return 'Choose "Run on: This Mac (container)" when you start a thread.';
+  }
+
+  /** First-run nudge: open the guided dialog once, unless the Mac cannot run the daemon or it is already up. */
+  private async offerLocalDaemonSetup(): Promise<void> {
+    if (!this.localDaemon || !Platform.isDesktopApp) return;
+    try {
+      const status = (await this.localDaemon.snapshot({ quick: true })).assessment.status;
+      if (canOfferLocalDaemon(status) && !isLocalDaemonReady(status)) this.openLocalDaemonSetup();
+    } catch (err) {
+      console.warn('[ClaudeThreads] Could not check the local daemon for the first-run offer:', err);
+    }
+  }
+
+  /**
+   * Geode's Getting Started checklist: put "Set up the local daemon" at the top of Agent Threads' steps. A no-op on
+   * hosts without the onboarding API (Obsidian, older Geode) and on Macs that cannot run the daemon.
+   */
+  private registerLocalDaemonOnboardingStep(): void {
+    if (!Platform.isDesktopApp || !this.localDaemon) return;
+    const host = this.app as unknown as {
+      onboarding?: { registerStep?: (step: unknown) => () => void };
+      plugins?: { getPlugin?: (id: string) => { registerStep?: (step: unknown) => () => void } | undefined };
+    };
+    const onboarding = host.onboarding ?? host.plugins?.getPlugin?.('onboarding');
+    if (typeof onboarding?.registerStep !== 'function') return;
+    try {
+      const dispose = onboarding.registerStep({
+        id: LOCAL_DAEMON_ONBOARDING_STEP_ID,
+        ownerId: this.manifest.id,
+        group: 'Agent Threads',
+        order: 5,
+        title: 'Set up the local daemon (recommended)',
+        description: 'Runs your agents in a sandboxed VM on this Mac so they keep working when you close the app. Takes a few minutes the first time.',
+        commandId: `${this.manifest.id}:${LOCAL_DAEMON_SETUP_COMMAND_ID}`,
+        check: async () => {
+          const status = (await this.localDaemon?.snapshot({ quick: true }))?.assessment.status;
+          // Nothing to set up on a Mac that cannot run it: do not leave an impossible step open.
+          return isLocalDaemonReady(status) || !canOfferLocalDaemon(status);
+        },
+      });
+      this.register(dispose);
+    } catch (err) {
+      console.warn('[ClaudeThreads] Could not register the local daemon checklist step:', err);
+    }
   }
 
   private async openFirstRunPanels(): Promise<void> {
