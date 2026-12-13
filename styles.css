@@ -12136,12 +12136,12 @@ button.ct-agent-crumb:focus-visible {
 .ct-daemon-setup-mark { width: 1.4em; text-align: center; font-weight: 600; }
 .ct-daemon-setup-stage-title { color: var(--text-normal); }
 .ct-daemon-setup-stage-pending .ct-daemon-setup-stage-title { color: var(--text-muted); }
-.ct-daemon-setup-stage-done .ct-daemon-setup-mark { color: var(--text-success, var(--color-green)); }
+.ct-daemon-setup-stage-done .ct-daemon-setup-mark { color: var(--color-green, #2f9e44); }
 .ct-daemon-setup-stage-active .ct-daemon-setup-mark { color: var(--interactive-accent); }
-.ct-daemon-setup-stage-error .ct-daemon-setup-mark, .ct-daemon-setup-stage-error .ct-daemon-setup-stage-title { color: var(--text-error); }
+.ct-daemon-setup-stage-error .ct-daemon-setup-mark, .ct-daemon-setup-stage-error .ct-daemon-setup-stage-title { color: var(--text-error, var(--color-red)); }
 .ct-daemon-setup-stage-blurb { font-size: var(--font-ui-smaller); }
 .ct-daemon-setup-headline { font-weight: 500; margin: 6px 0; }
-.ct-daemon-setup-error { color: var(--text-error); margin: 8px 0; white-space: pre-wrap; }
+.ct-daemon-setup-error { color: var(--text-error, var(--color-red)); margin: 8px 0; white-space: pre-wrap; }
 .ct-daemon-setup-signin { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .ct-daemon-setup-code { display: flex; flex-direction: column; gap: 6px; }
 .ct-daemon-setup-details summary, .ct-local-daemon-details summary { cursor: pointer; color: var(--text-muted); font-size: var(--font-ui-smaller); }
