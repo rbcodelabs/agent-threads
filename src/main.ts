@@ -306,6 +306,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   private settingSectionTabs = new Map<SettingsTabId, ClaudeThreadsSettingTab>();
   private projectsSectionId?: string;
   private remoteSectionId?: string;
+  private secretsSectionId?: string;
   /** Stable peer-plugin entry point. Its v1 generation is revoked on unload. */
   api!: { readonly v1: ClaudeThreadsApiV1 };
   settings!: PluginSettings;
@@ -599,6 +600,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
         this.settingSectionTabs.set(section.id, tab);
         if (section.id === 'projects') this.projectsSectionId = tabId;
         if (section.id === 'remote') this.remoteSectionId = tabId;
+        if (section.id === 'secrets') this.secretsSectionId = tabId;
       }
     } else {
       this.settingTab = new ClaudeThreadsSettingTab(this.app, this);
@@ -4412,6 +4414,37 @@ export default class ClaudeThreadsPlugin extends Plugin {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
     setting?.open();
     setting?.openTabById(this.remoteSectionId || this.manifest.id);
+  }
+
+  /**
+   * Settings, MCP, "Test connection": start (or reach) one custom server the way a thread would, list its tools, and say what
+   * happened. Desktop only. Secret values resolve the server's own ${NAME} placeholders in memory and are scrubbed from the
+   * report; the child process gets this app's environment plus only the env the server itself declares.
+   */
+  async testMcpServer(entry: import('./mcpServerStore').McpServerEntry): Promise<import('./mcpConnectionTest').McpTestResult> {
+    if (Platform.isMobile) return { ok: false, message: 'Testing a server runs on desktop only.', elapsedMs: 0 };
+    const secrets = this.manager.secretEnvResolver?.(undefined) ?? {};
+    const env = { ...(process.env as Record<string, string>), ...secrets };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { testMcpServer } = require('./mcpConnectionTest') as typeof import('./mcpConnectionTest');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ExternalMcpClientPool } = require('./antigravityMcpFallback') as typeof import('./antigravityMcpFallback');
+    return testMcpServer(entry, Object.keys(secrets), {
+      env,
+      makePool: (servers) => new ExternalMcpClientPool({
+        servers: servers as Record<string, import('./HarnessSession').HarnessMcpServerConfig>,
+        cwd: this.getEffectiveCwd(),
+        env: process.env as Record<string, string>,
+      }),
+    });
+  }
+
+  /** Open Settings → Secrets (used by the MCP list's "Fix in Secrets" action). */
+  openSecretsSettings(): void {
+    (this.settingSectionTabs.get('secrets') ?? this.settingTab)?.showSection('secrets');
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    setting?.open();
+    setting?.openTabById(this.secretsSectionId || this.manifest.id);
   }
 
   /** Open Settings → Projects with a blank new-project draft. */

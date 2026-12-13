@@ -919,7 +919,7 @@ Requirements and behaviour:
 
 ## MCP servers synced from the app
 
-Settings, MCP lists a **Runs on** line under each Custom MCP server: This computer, plus a checkbox per remote daemon. Ticking
+Settings, MCP shows a **Runs on** block when you open a Custom MCP server's row (the collapsed row summarises it, for example "This computer +2"): This computer, plus a checkbox per remote daemon. Ticking
 one runs that server on the daemon for every thread there (Claude, Codex and OpenCode alike: the daemon hands one resolved
 server map to whichever harness a session uses). Nothing is synced until you tick it.
 
