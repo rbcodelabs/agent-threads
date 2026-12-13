@@ -22,7 +22,7 @@ const daemon = (id: string): RemoteDaemonConfig => ({ id, name: id, url: 'ws://x
 describe('progress labels', () => {
   it('every controller action label maps to a stage', () => {
     for (const label of Object.values(ACTION_LABEL)) expect(stageOfLabel(label), label).not.toBeNull();
-    expect(KNOWN_PROGRESS_LABELS.sort()).toEqual(Object.values(ACTION_LABEL).sort());
+    expect([...KNOWN_PROGRESS_LABELS].sort()).toEqual([...new Set(Object.values(ACTION_LABEL))].sort());
   });
   it('formats a headline without raw output', () => {
     expect(friendlyProgress({ label: 'Downloading the daemon image', percent: 40 })).toBe('Downloading the daemon image (40%)');
