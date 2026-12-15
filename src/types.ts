@@ -885,6 +885,14 @@ export interface ScheduledItem {
    */
   targetThreadId?: string;
   /**
+   * Per-item launch overrides for threads this item spawns. Each wins over the global default when set;
+   * when unset the item follows Settings (`agentHarness`, `runOnPriority`).
+   * `runOn` is ':local' or a configured remote daemon id; `model` is applied before the first message.
+   */
+  agentHarness?: AgentHarness;
+  runOn?: string;
+  model?: string;
+  /**
    * Marks this item as created by the ScheduleWakeup tool rather than the
    * user-facing Cron tools/dashboard. Lets ClaudeThreadsPlugin.getPendingWakeups/
    * hasPendingWakeup/cancelWakeups find these durable one-shot items without a

@@ -19,6 +19,10 @@ export interface SchedulerItemPatch {
   schedule?: Partial<ScheduledItemSchedule>;
   cwd?: string;
   projectId?: string | null;
+  /** Launch overrides; set to `undefined` to clear back to the global default. */
+  agentHarness?: ScheduledItem['agentHarness'];
+  runOn?: string;
+  model?: string;
   lastRun?: number;
   nextRun?: number;
   lastThreadId?: string;

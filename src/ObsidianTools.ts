@@ -221,6 +221,9 @@ export interface CronCreateParams {
   cwd?: string;
   projectId?: string;
   gate?: import('./types').ScheduledItem['gate'];
+  agentHarness?: import('./types').AgentHarness;
+  runOn?: string;
+  model?: string;
 }
 
 export type CronUpdatePatch = SchedulerItemPatch;

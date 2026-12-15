@@ -73,6 +73,9 @@ export function createScheduleTools(port: ScheduleToolsPort): Record<string, Too
       daysOfWeek: z.array(z.number().int().min(0).max(6)).optional().describe("For 'weekly': day numbers 0=Sun through 6=Sat"),
       cwd: z.string().optional().describe('Working directory override for spawned threads'),
       projectId: z.string().optional().describe('Project ID to assign to new threads'),
+      agentHarness: z.enum(['claude', 'codex', 'opencode', 'antigravity']).optional().describe('Harness for threads this item spawns. Omit to use the global default harness.'),
+      runOn: z.string().optional().describe("Where spawned threads run: ':local' for this computer or a configured remote daemon id. Omit to follow the global Run-on priority list."),
+      model: z.string().optional().describe('Model override for spawned threads. Omit to use the harness default.'),
       gateCommand: z
         .string()
         .optional()
@@ -134,6 +137,9 @@ export function createScheduleTools(port: ScheduleToolsPort): Record<string, Too
           enabled: true,
           cwd: args.cwd,
           projectId: args.projectId,
+          agentHarness: args.agentHarness,
+          runOn: args.runOn,
+          model: args.model,
           gate: args.gateCommand
             ? { command: args.gateCommand, timeoutSeconds: args.gateTimeoutSeconds, failOpen: args.gateFailOpen }
             : undefined,
@@ -188,6 +194,9 @@ export function createScheduleTools(port: ScheduleToolsPort): Record<string, Too
       daysOfWeek: z.array(z.number().int().min(0).max(6)).optional().describe("New days of week (for 'weekly')"),
       cwd: z.string().optional().describe('New working directory override'),
       projectId: z.string().optional().describe('New project ID'),
+      agentHarness: z.enum(['claude', 'codex', 'opencode', 'antigravity']).optional().describe('Harness for threads this item spawns. Omit to leave unchanged; pass an empty string to clear back to the global default.'),
+      runOn: z.string().optional().describe("Where spawned threads run: ':local' for this computer or a configured remote daemon id. Omit to leave unchanged; pass an empty string to clear back to follow the global Run-on priority list."),
+      model: z.string().optional().describe('Model override for spawned threads. Omit to leave unchanged; pass an empty string to clear back to use the harness default.'),
       gateCommand: z
         .string()
         .optional()
@@ -222,11 +231,14 @@ export function createScheduleTools(port: ScheduleToolsPort): Record<string, Too
         if (!options.onCronUpdate) {
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: 'CronUpdate is not available in this context.' }) }], isError: true };
         }
-        const { id, name, prompt, enabled, intervalSeconds, timeOfDay, daysOfWeek, cwd, projectId, activeHoursStart, activeHoursEnd, clearActiveHours, gateCommand, gateTimeoutSeconds, gateFailOpen, clearGate } = args;
+        const { id, name, prompt, enabled, intervalSeconds, timeOfDay, daysOfWeek, cwd, projectId, activeHoursStart, activeHoursEnd, clearActiveHours, gateCommand, gateTimeoutSeconds, gateFailOpen, clearGate, agentHarness, runOn, model } = args;
         const patch: CronUpdatePatch = {};
         if (name !== undefined) patch.name = name;
         if (prompt !== undefined) patch.prompt = prompt;
         if (enabled !== undefined) patch.enabled = enabled;
+        if (agentHarness !== undefined) patch.agentHarness = agentHarness;
+        if (runOn !== undefined) patch.runOn = runOn || undefined;
+        if (model !== undefined) patch.model = model || undefined;
         if (intervalSeconds !== undefined || timeOfDay !== undefined || daysOfWeek !== undefined) {
           patch.schedule = { ...patch.schedule };
           if (intervalSeconds !== undefined) patch.schedule.intervalSeconds = intervalSeconds;
