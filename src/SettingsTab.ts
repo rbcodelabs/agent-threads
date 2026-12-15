@@ -1,5 +1,5 @@
 import { isValidOverviewPath } from './projectOverview';
-import { AGENT_HARNESSES, effectiveExtraEnv, isAgentHarness, parseExtraEnv, type AgentHarness } from './types';
+import { AGENT_HARNESSES, agentHarnessLabel, effectiveExtraEnv, isAgentHarness, parseExtraEnv, type AgentHarness } from './types';
 import {
   resolveHarnessDefaultModel,
   resolveHarnessPermissionModeOverride,
@@ -3836,6 +3836,42 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         this.renderScheduledMetadata(metadata, 'Gate', 'None');
       }
       this.renderScheduledMetadata(metadata, 'Execution', execution.detail);
+
+      new Setting(content)
+        .setName('Harness')
+        .setDesc('Agent harness for runs of this job. "Default" follows Settings.')
+        .addDropdown((dd) => {
+          dd.addOption('', 'Default');
+          for (const h of AGENT_HARNESSES) dd.addOption(h, agentHarnessLabel(h));
+          dd.setValue(item.agentHarness ?? '').onChange(async (value) => {
+            await this.plugin.scheduler.updateItem(item.id, { agentHarness: isAgentHarness(value) ? value : undefined });
+            refresh();
+          });
+        });
+      new Setting(content)
+        .setName('Run on')
+        .setDesc('Where runs of this job execute. "Default" follows your Run-on priority list.')
+        .addDropdown((dd) => {
+          dd.addOption('', 'Default');
+          dd.addOption(':local', 'This computer');
+          const daemons = this.plugin.settings.remoteDaemons ?? [];
+          for (const d of daemons) dd.addOption(d.id, d.name);
+          if (item.runOn && item.runOn !== ':local' && !daemons.some((d) => d.id === item.runOn)) {
+            dd.addOption(item.runOn, `${item.runOn} (not configured)`);
+          }
+          dd.setValue(item.runOn ?? '').onChange(async (value) => {
+            await this.plugin.scheduler.updateItem(item.id, { runOn: value || undefined });
+            refresh();
+          });
+        });
+      new Setting(content)
+        .setName('Model')
+        .setDesc('Model override for runs of this job. Leave blank for the harness default.')
+        .addText((text) =>
+          text.setPlaceholder('Default').setValue(item.model ?? '').onChange(async (value) => {
+            await this.plugin.scheduler.updateItem(item.id, { model: value.trim() || undefined });
+          }),
+        );
 
       const actions = new Setting(content).setClass('ct-scheduled-actions');
       actions.addButton((btn) =>
