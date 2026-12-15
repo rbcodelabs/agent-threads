@@ -80,7 +80,7 @@ import {
 } from './types';
 import { serializeThreadForSave } from './imageExternalization';
 import type { HostExecHooks } from './hostExec';
-import { mapLocalToRemote, mapRemoteToLocal, suggestRemoteCwd } from './remote/vaultMapping';
+import { mapDaemonFileToHost, mapLocalToRemote, mapRemoteToLocal, suggestRemoteCwd } from './remote/vaultMapping';
 import { hostToGuestPath } from './remote/mountPaths';
 import { gateHarness } from './remote/harnessSupport';
 import { normalizeRemoteCwd, resolveDefaultRunOn, RUN_ON_LOCAL_TARGET, type RunOnRemote } from './remote/runOn';
@@ -4389,6 +4389,16 @@ export default class ClaudeThreadsPlugin extends Plugin {
       if (base.startsWith(`${m.host}/`)) return `/work/${m.name}${base.slice(m.host.length)}`;
     }
     return undefined;
+  }
+
+  /**
+   * The path on this computer for a path the daemon reported (a file an agent wrote), or undefined when it is outside
+   * the vault mapping and every shared folder. Unlike {@link mapCwdFromDaemon} there is no vault-root fallback.
+   */
+  mapPathFromDaemon(daemonId: string, remotePath: string): string | undefined {
+    const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
+    const mounts = daemon?.managed === 'local-container' ? this.sharedFolderMounts() : [];
+    return mapDaemonFileToHost(daemon?.vaultMapping, this.manager.vaultRoot, mounts, remotePath);
   }
 
   /** The folder on this computer that a daemon path corresponds to; falls back to the vault root. */

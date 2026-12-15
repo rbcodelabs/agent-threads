@@ -2393,12 +2393,24 @@ export class ThreadsView extends ItemView {
    * Returns null for files Obsidian cannot open.
    */
   private toVaultRelPath(filePath: string, bridges: BridgeInfo[]): string | null {
+    filePath = this.toHostPath(filePath);
     const adapter = this.app.vault.adapter as { basePath?: string };
     const vaultBase = adapter.basePath ?? '';
     if (vaultBase && filePath.startsWith(vaultBase + path.sep)) {
       return filePath.slice(vaultBase.length + 1);
     }
     return mapToVaultPath(filePath, bridges)?.vaultRelPath ?? null;
+  }
+
+  /**
+   * A remote thread's agent reports paths on the daemon (`/vault/notes/x.md`). Translate those that sit under the
+   * vault mapping or a shared folder to this computer's path; anything else (and every local thread's path) is as-is.
+   */
+  private toHostPath(filePath: string): string {
+    if (isHttpUrl(filePath)) return filePath;
+    const remote = this.activeThreadId ? this.manager.getThread(this.activeThreadId)?.remote : undefined;
+    if (!remote) return filePath;
+    return this.plugin.mapPathFromDaemon(remote.daemonId, filePath) ?? filePath;
   }
 
   /** Render (or hide) the edited-files card below the chat area. */
@@ -2510,19 +2522,20 @@ export class ThreadsView extends ItemView {
       }
       // A remote thread's file paths are on the daemon's machine: opening them here would hit (or miss) an unrelated local file.
       const activeRemote = this.activeThreadId ? this.manager.getThread(this.activeThreadId)?.remote : undefined;
-      if (activeRemote) {
+      const hostPath = this.toHostPath(filePath);
+      if (activeRemote && hostPath === filePath) {
         new Notice(`This file is on ${this.plugin.daemonRegistry?.nameOf(activeRemote.daemonId) ?? 'the remote machine'}; it cannot be opened from here.`);
         return;
       }
-      if (/\.html?$/i.test(filePath) && isWebViewerEnabled(this.app)) {
-        this.openLink(toFileUrl(filePath));
+      if (/\.html?$/i.test(hostPath) && isWebViewerEnabled(this.app)) {
+        this.openLink(toFileUrl(hostPath));
         return;
       }
 
       const adapter = this.app.vault.adapter as { basePath?: string };
       const vaultBase = adapter.basePath ?? '';
-      if (vaultBase && filePath.startsWith(vaultBase + path.sep)) {
-        const rel = filePath.slice(vaultBase.length + 1);
+      if (vaultBase && hostPath.startsWith(vaultBase + path.sep)) {
+        const rel = hostPath.slice(vaultBase.length + 1);
         const file = this.app.vault.getAbstractFileByPath(rel);
         if (file) {
           if (this.plugin.isConversationFirst()) {
@@ -2535,7 +2548,7 @@ export class ThreadsView extends ItemView {
         }
       }
       // Repo file mirrored into the vault by a bridge: open the synced vault copy.
-      const match = mapToVaultPath(filePath, this.getBridges());
+      const match = mapToVaultPath(hostPath, this.getBridges());
       if (match) {
         const file = this.app.vault.getAbstractFileByPath(match.vaultRelPath);
         if (file) {
@@ -2551,10 +2564,10 @@ export class ThreadsView extends ItemView {
       // Outside the vault. Give the host first refusal: Geode can open a file
       // that sits inside a Project folder the user attached read-only, and
       // going straight to the OS would silently ignore that grant.
-      if (await openLocalFileViaHost(this.app, filePath)) return;
+      if (await openLocalFileViaHost(this.app, hostPath)) return;
       // No host routing (Obsidian) — open with the OS default application.
       const { shell } = require('electron') as { shell: { openPath: (p: string) => Promise<string> } };
-      await shell.openPath(filePath);
+      await shell.openPath(hostPath);
     } catch (err) {
       new Notice(`Could not open file: ${(err as Error).message}`);
     }
