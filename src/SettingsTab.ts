@@ -3668,6 +3668,12 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
 
     const dashboard = containerEl.createDiv({ cls: 'ct-scheduled-dashboard' });
     const renderDashboard = () => {
+      // Remember which cards are expanded (read from the DOM, not the async toggle event) before rebuilding.
+      dashboard.querySelectorAll<HTMLDetailsElement>('details.ct-scheduled-card[data-scheduled-item-id]').forEach((el) => {
+        const id = el.dataset.scheduledItemId as string;
+        if (el.open) this.scheduledOpenIds.add(id);
+        else this.scheduledOpenIds.delete(id);
+      });
       dashboard.empty();
       const groups = classifyScheduledItems(this.plugin.settings.scheduledItems ?? []);
 
@@ -3751,6 +3757,9 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
     }
   }
 
+  /** Scheduled item ids whose cards are expanded; survives the dashboard's re-render. */
+  private scheduledOpenIds = new Set<string>();
+
   private renderScheduledGroup(
     containerEl: HTMLElement,
     title: string,
@@ -3776,9 +3785,17 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         this.plugin.settings.agentHarness ?? 'claude',
         (harness) => resolveHarnessDefaultModel(this.plugin.settings, harness),
         targetThread,
+        item.runOn === ':local'
+          ? 'This computer'
+          : item.runOn
+            ? ((this.plugin.settings.remoteDaemons ?? []).find((d) => d.id === item.runOn)?.name ?? item.runOn)
+            : undefined,
       );
       const projectName = item.projectId ? (projectNames.get(item.projectId) ?? 'Unknown project') : 'No project';
       const card = section.createEl('details', { cls: 'ct-scheduled-card' });
+      // Keep a card expanded across refresh() (changing an override re-renders the list).
+      card.open = this.scheduledOpenIds.has(item.id);
+      card.dataset.scheduledItemId = item.id;
       const summary = card.createEl('summary', { cls: 'ct-scheduled-summary' });
       const titleRow = summary.createSpan({ cls: 'ct-scheduled-card-title-row' });
       titleRow.createEl('span', { text: item.name, cls: 'ct-scheduled-name' });
@@ -3870,7 +3887,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         .addText((text) =>
           text.setPlaceholder('Default').setValue(item.model ?? '').onChange(async (value) => {
             await this.plugin.scheduler.updateItem(item.id, { model: value.trim() || undefined });
-          }),
+          }).inputEl.addEventListener('change', refresh), // commit (blur/Enter) refreshes the summary; typing doesn't steal focus
         );
 
       const actions = new Setting(content).setClass('ct-scheduled-actions');

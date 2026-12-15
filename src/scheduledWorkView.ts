@@ -47,6 +47,8 @@ export function describeScheduledExecution(
   globalHarness: AgentHarness,
   globalModel: string | ((harness: AgentHarness) => string | undefined),
   targetThread?: Pick<Thread, 'agentHarness' | 'model'>,
+  /** Display name of the item's `runOn` override (e.g. "Homelab"); omit when the item follows the Run-on priority list. */
+  runOnLabel?: string,
 ): ScheduledExecutionDisplay {
   const resolveModel = typeof globalModel === 'function'
     ? (harness: AgentHarness) => globalModel(harness) || ''
@@ -57,9 +59,18 @@ export function describeScheduledExecution(
   const globalModelPhrase = globalDefaultModel ? `${globalModelName} model` : 'the CLI default model';
 
   if (!item.targetThreadId) {
+    // Per-item overrides win over the global defaults.
+    const harness = item.agentHarness ?? globalHarness;
+    const harnessName = harnessLabel(harness);
+    const defaultModel = harness === globalHarness ? globalDefaultModel : resolveModel(harness);
+    const modelName = modelLabel(item.model ?? defaultModel);
+    const modelPhrase = item.model
+      ? `its ${modelName} model override`
+      : defaultModel ? `${modelName} model` : 'the CLI default model';
+    const harnessPhrase = item.agentHarness ? `its ${harnessName} harness override` : `the current global ${harnessName} harness`;
     return {
-      summary: `New thread · ${globalHarnessName} · ${globalModelName}`,
-      detail: `Creates a new thread using the current global ${globalHarnessName} harness and ${globalModelPhrase} at fire time.`,
+      summary: `New thread · ${harnessName} · ${modelName}${runOnLabel ? ` · ${runOnLabel}` : ''}`,
+      detail: `Creates a new thread using ${harnessPhrase} and ${modelPhrase}${runOnLabel ? `, running on ${runOnLabel}` : ''} at fire time.`,
       missingTarget: false,
     };
   }
