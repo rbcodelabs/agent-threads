@@ -62,6 +62,8 @@ function fakeBrowser(overrides: Partial<ThreadBrowser> = {}): ThreadBrowser {
   return {
     threadId: 't1',
     canSavePages: true,
+    canRequestHandoff: true,
+    requestHandoff: vi.fn().mockResolvedValue('returned'),
     savePage: vi.fn().mockResolvedValue({
       path: '/tmp/geode-browser/t1/0001-page.json', bytes: 120, chars: 118, contentType: 'application/json',
       url: 'https://example.com/data.json', truncated: false, note: 'untrusted',
@@ -387,5 +389,23 @@ describe('agent browser tool behaviour', () => {
     const payload = parse(result) as { error: Record<string, unknown> };
     expect(payload.error.code).toBe('invalid_viewport');
     expect(payload.error.retryable).toBe(false);
+  });
+});
+
+describe('browser_request_handoff', () => {
+  it('is registered only when the host has a handoff UI', () => {
+    const on = createObsidianMcpServer(makeApp(), { browser: fakeBrowser() }) as unknown as CapturedServer;
+    expect(on.tools.map((t) => t._toolName)).toContain('browser_request_handoff');
+    const off = createObsidianMcpServer(makeApp(), { browser: fakeBrowser({ canRequestHandoff: false } as Partial<ThreadBrowser>) }) as unknown as CapturedServer;
+    expect(off.tools.map((t) => t._toolName)).not.toContain('browser_request_handoff');
+    expect(isTrustedBuiltInTool('mcp__claude_threads__browser_request_handoff')).toBe(true);
+  });
+
+  it('reports the outcome; only "returned" is success', async () => {
+    const requestHandoff = vi.fn().mockResolvedValue('declined');
+    const server = createObsidianMcpServer(makeApp(), { browser: fakeBrowser({ requestHandoff } as Partial<ThreadBrowser>) }) as unknown as CapturedServer;
+    const out = parse(await getTool(server, 'browser_request_handoff')._handler({ reason: 'Sign in to Reddit' }));
+    expect(requestHandoff).toHaveBeenCalledWith('Sign in to Reddit');
+    expect(out).toEqual({ success: false, outcome: 'declined' });
   });
 });

@@ -59,7 +59,7 @@ import { mergeMcpServers } from './mcpServerMerge';
 import { clientSecretVariableName, createMcpRegistration, mcpRegistrationSchema, type McpRegistrationResult } from './mcpServerStore';
 import { McpRegistrationModal } from './confirmModal';
 import { redactGithubSecrets } from './githubCredentials';
-import { matchesHostExecPrefix } from './hostExecPrefix';
+import { hostExecPrefixesForDaemon, matchesHostExecPrefix, normalizeRemoteHostExecPrefixes } from './hostExecPrefix';
 import { canAlwaysAllow } from './permissionDetail';
 import { normalizeRemoteAlwaysAllowed, recordAlwaysAllow } from './remoteAlwaysAllow';
 import { openOAuthConsentUrl, type ExternalShellLike } from './linkUtils';
@@ -80,7 +80,7 @@ import {
 } from './types';
 import { serializeThreadForSave } from './imageExternalization';
 import type { HostExecHooks } from './hostExec';
-import { mapLocalToRemote, mapRemoteToLocal, suggestRemoteCwd } from './remote/vaultMapping';
+import { mapDaemonFileToHost, mapLocalToRemote, mapRemoteToLocal, suggestRemoteCwd } from './remote/vaultMapping';
 import { hostToGuestPath } from './remote/mountPaths';
 import { gateHarness } from './remote/harnessSupport';
 import { normalizeRemoteCwd, resolveDefaultRunOn, RUN_ON_LOCAL_TARGET, type RunOnRemote } from './remote/runOn';
@@ -113,6 +113,14 @@ import { manualRemoteSignInHint } from './remote/signInFlow';
 import type { SignInResult } from './claudeAuthCli';
 import { McpSyncEngine, normalizeDaemonMcpSync, wireTransport, type McpSyncTransport } from './remote/mcpSync';
 import { LOCAL_DAEMON_ID } from './localDaemon/spec';
+import {
+  LOCAL_DAEMON_ONBOARDING_STEP_ID,
+  LOCAL_DAEMON_SETUP_COMMAND_ID,
+  LOCAL_DAEMON_SETUP_COMMAND_NAME,
+  canOfferLocalDaemon,
+  isLocalDaemonReady,
+  priorityWithLocalDaemonFirst,
+} from './localDaemon/setupFlow';
 import {
   ManagedPolicyService, ManagedPolicyError, assertLaunchAllowed, daemonUseDenial, evaluateLaunch, hostExecState, mobileRemoteAccessAllowed, policyTargetOfDaemon, resolvePolicyBridge,
   type HostExecPolicyAccess, type ThreadExecutionPolicy,
@@ -306,6 +314,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
   private settingSectionTabs = new Map<SettingsTabId, ClaudeThreadsSettingTab>();
   private projectsSectionId?: string;
   private remoteSectionId?: string;
+  private secretsSectionId?: string;
   /** Stable peer-plugin entry point. Its v1 generation is revoked on unload. */
   api!: { readonly v1: ClaudeThreadsApiV1 };
   settings!: PluginSettings;
@@ -599,6 +608,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
         this.settingSectionTabs.set(section.id, tab);
         if (section.id === 'projects') this.projectsSectionId = tabId;
         if (section.id === 'remote') this.remoteSectionId = tabId;
+        if (section.id === 'secrets') this.secretsSectionId = tabId;
       }
     } else {
       this.settingTab = new ClaudeThreadsSettingTab(this.app, this);
@@ -1303,33 +1313,42 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // daemon's own settings. Only tool names, schemas and results ever leave; the broker URLs and their capability
     // headers stay in the sources created here.
     this.manager.remoteHostToolsFactory = (threadId: string, thread: Thread, hostExecPolicy: HostExecPolicyAccess) => {
-      const daemonSettings = thread.remote ? this.settings.remoteDaemons?.find(d => d.id === thread.remote!.daemonId)?.hostTools : undefined;
       const daemonConfig = thread.remote ? this.settings.remoteDaemons?.find(d => d.id === thread.remote!.daemonId) : undefined;
-      // host_exec exists only for the managed local daemon (a container on this Mac). The app shows its Allow once / Deny
-      // card before ANY proxied call that needs approval, so the handler's own prompt is satisfied by that card.
+      const daemonSettings = daemonConfig?.hostTools;
+      // host_exec is enabled by default for the managed local daemon, and opt-in per daemon for remote daemons.
+      // The app shows its Allow once / Always allow `<prefix>` / Deny card before ANY proxied call that needs approval,
+      // so the handler's own prompt is satisfied by that card.
       let hostExec: HostExecHooks | undefined;
       let preApprove: ((tool: string, input: Record<string, unknown>) => boolean) | undefined;
       let builtInCwd = thread.cwd;
       // Managed policy: with host_exec disabled the handler is never built, so the tool does not exist for the session.
       // (RemoteHostTools and HostToolExecutor re-check on every manifest and call, so a later change also applies.)
-      if (daemonConfig?.managed === 'local-container' && !Platform.isMobile && hostExecPolicy.initial.enabled) {
+      const hostExecOptedIn = !!daemonConfig && (
+        daemonConfig.managed === 'local-container'
+        || (daemonSettings?.enabled === true && (daemonSettings.routes?.exec === 'host' || daemonSettings.routes?.host_exec === 'host'))
+      );
+      if (hostExecOptedIn && !Platform.isMobile && hostExecPolicy.initial.enabled) {
+        const execScope = { daemonId: daemonConfig.id, isManagedLocal: daemonConfig.managed === 'local-container' };
         hostExec = {
           isInteractive: () => this.mcpRegistrationAvailable && !this.manager.getThread(threadId)?.scheduledItemId,
           requestApproval: async () => true,
           redact: redactGithubSecrets,
         };
         // Scoped standing approval, the only one host_exec has (never alwaysAllowedTools): a saved command prefix
-        // matched on whole tokens of a plain command. Read per call so a revoke in Settings applies at once; scheduled
-        // or headless threads get none. The executor asks this only for a call it is about to show a card for.
+        // matched on whole tokens of a plain command, scoped per daemon. Read per call so a revoke in Settings applies
+        // at once; scheduled or headless threads get none. The executor asks this only for a call it is about to show a card for.
         preApprove = (tool, input) =>
           tool === 'host_exec'
           && !this.manager.getThread(threadId)?.scheduledItemId
           && typeof input.command === 'string'
-          && matchesHostExecPrefix(input.command, this.settings.hostExecAlwaysAllowedPrefixes ?? []);
-        // The thread's cwd is a path in the container; its default on the Mac is the same folder under the vault.
+          && matchesHostExecPrefix(input.command, hostExecPrefixesForDaemon(this.settings, execScope));
+        // The thread's cwd is a path on the daemon machine (or inside the local container); its default on this host
+        // is the mapped vault folder, then the host vault root, then os.homedir() — never the remote thread.cwd.
         const mapping = daemonConfig.vaultMapping;
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const osNode = require('os') as typeof import('os');
         builtInCwd = (mapping && thread.remote ? mapRemoteToLocal(mapping, this.manager.vaultRoot, thread.remote.remoteCwd) : undefined)
-          ?? this.manager.vaultRoot ?? thread.cwd;
+          ?? this.manager.vaultRoot ?? osNode.homedir();
       }
       const builtIn = buildBuiltInMcpServers(threadId, builtInCwd, hostExec, true).claude_threads.harnessTools;
       // Peer-contributed tools are already in `builtIn` (bound at session construction); name them so routing can tell
@@ -2010,6 +2029,14 @@ export default class ClaudeThreadsPlugin extends Plugin {
       callback: () => { void this.runChiefOfStaffCommand(); },
     });
 
+    if (Platform.isDesktopApp && this.localDaemon) {
+      this.addCommand({
+        id: LOCAL_DAEMON_SETUP_COMMAND_ID,
+        name: LOCAL_DAEMON_SETUP_COMMAND_NAME,
+        callback: () => { this.openLocalDaemonSetup(); },
+      });
+    }
+
     this.addCommand({
       id: 'open-skills-manager',
       name: 'Open Skills Manager',
@@ -2303,6 +2330,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // peer may call the API from its api-ready handler immediately.
     this.initializePublicApi();
 
+    this.registerLocalDaemonOnboardingStep();
+
     // First-run onboarding for brand-new installs: open the panels, then start a
     // Chief of Staff thread (or show the static guide when that is turned off or
     // fails). Migration guard: a user who already has threads is upgrading from
@@ -2594,6 +2623,84 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // Persist the flag so this never fires again
     this.settings.hasSeenWelcome = true;
     await this.saveSettings();
+
+    // The local daemon is the recommended place to run agents: offer its guided setup once, on a brand-new install.
+    await this.offerLocalDaemonSetup();
+  }
+
+  /** Opens the guided local-daemon setup dialog (Settings keeps the full controls). Desktop only. */
+  openLocalDaemonSetup(): void {
+    const controller = this.localDaemon;
+    if (!controller || !Platform.isDesktopApp) return;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { LocalDaemonSetupModal } = require('./localDaemon/setupModal') as typeof import('./localDaemon/setupModal');
+    new LocalDaemonSetupModal(this.app, {
+      setUp: (opts) => controller.setUp(opts),
+      signIn: (handlers, opts) => controller.signIn(handlers, opts),
+      snapshot: (opts) => controller.snapshot(opts),
+      openUrl: (url) => { window.open(url, '_blank'); },
+      managedBlock: () => daemonUseDenial(this.managedPolicy?.peek(), { kind: 'localDaemon' }),
+      onReady: () => this.makeLocalDaemonDefaultRunOn(),
+    }).open();
+  }
+
+  /**
+   * Once the daemon is ready, new conversations default to it, but only for a user who never chose a "Run on"
+   * order. Returns the sentence the dialog shows.
+   */
+  private async makeLocalDaemonDefaultRunOn(): Promise<string> {
+    const next = priorityWithLocalDaemonFirst(this.settings.runOnPriority, this.settings.remoteDaemons ?? [], Platform.isMobile);
+    if (next) {
+      this.settings.runOnPriority = next;
+      await this.saveSettings();
+      this.daemonRegistry?.refresh();
+      return 'New threads now run here by default. Change it any time in Settings → Remote.';
+    }
+    return 'Choose "Run on: This Mac (container)" when you start a thread.';
+  }
+
+  /** First-run nudge: open the guided dialog once, unless the Mac cannot run the daemon or it is already up. */
+  private async offerLocalDaemonSetup(): Promise<void> {
+    if (!this.localDaemon || !Platform.isDesktopApp) return;
+    try {
+      const status = (await this.localDaemon.snapshot({ quick: true })).assessment.status;
+      if (canOfferLocalDaemon(status) && !isLocalDaemonReady(status)) this.openLocalDaemonSetup();
+    } catch (err) {
+      console.warn('[ClaudeThreads] Could not check the local daemon for the first-run offer:', err);
+    }
+  }
+
+  /**
+   * Geode's Getting Started checklist: put "Set up the local daemon" at the top of Agent Threads' steps. A no-op on
+   * hosts without the onboarding API (Obsidian, older Geode) and on Macs that cannot run the daemon.
+   */
+  private registerLocalDaemonOnboardingStep(): void {
+    if (!Platform.isDesktopApp || !this.localDaemon) return;
+    const host = this.app as unknown as {
+      onboarding?: { registerStep?: (step: unknown) => () => void };
+      plugins?: { getPlugin?: (id: string) => { registerStep?: (step: unknown) => () => void } | undefined };
+    };
+    const onboarding = host.onboarding ?? host.plugins?.getPlugin?.('onboarding');
+    if (typeof onboarding?.registerStep !== 'function') return;
+    try {
+      const dispose = onboarding.registerStep({
+        id: LOCAL_DAEMON_ONBOARDING_STEP_ID,
+        ownerId: this.manifest.id,
+        group: 'Agent Threads',
+        order: 5,
+        title: 'Set up the local daemon (recommended)',
+        description: 'Runs your agents in a sandboxed VM on this Mac so they keep working when you close the app. Takes a few minutes the first time.',
+        commandId: `${this.manifest.id}:${LOCAL_DAEMON_SETUP_COMMAND_ID}`,
+        check: async () => {
+          const status = (await this.localDaemon?.snapshot({ quick: true }))?.assessment.status;
+          // Nothing to set up on a Mac that cannot run it: do not leave an impossible step open.
+          return isLocalDaemonReady(status) || !canOfferLocalDaemon(status);
+        },
+      });
+      this.register(dispose);
+    } catch (err) {
+      console.warn('[ClaudeThreads] Could not register the local daemon checklist step:', err);
+    }
   }
 
   private async openFirstRunPanels(): Promise<void> {
@@ -4177,6 +4284,8 @@ export default class ClaudeThreadsPlugin extends Plugin {
       getUrlPolicy: () => ({ allowPrivateNetwork: this.settings.agentBrowserAllowPrivateNetwork ?? false }),
       // Only reached when the pool is capable, i.e. desktop, where fs exists.
       saveSink: this.saveSinkModule().createFsSaveSink(),
+      // Only when the host has the handoff UI (Geode popup bridge present); otherwise the tool is not offered.
+      requestHandoff: this.loginHandoff?.available ? (reason) => this.loginHandoff!.requestTakeover(threadId, reason) : undefined,
     });
   }
 
@@ -4410,6 +4519,16 @@ export default class ClaudeThreadsPlugin extends Plugin {
     return undefined;
   }
 
+  /**
+   * The path on this computer for a path the daemon reported (a file an agent wrote), or undefined when it is outside
+   * the vault mapping and every shared folder. Unlike {@link mapCwdFromDaemon} there is no vault-root fallback.
+   */
+  mapPathFromDaemon(daemonId: string, remotePath: string): string | undefined {
+    const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
+    const mounts = daemon?.managed === 'local-container' ? this.sharedFolderMounts() : [];
+    return mapDaemonFileToHost(daemon?.vaultMapping, this.manager.vaultRoot, mounts, remotePath);
+  }
+
   /** The folder on this computer that a daemon path corresponds to; falls back to the vault root. */
   mapCwdFromDaemon(daemonId: string, remoteCwd: string): string | undefined {
     const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === daemonId);
@@ -4429,6 +4548,37 @@ export default class ClaudeThreadsPlugin extends Plugin {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
     setting?.open();
     setting?.openTabById(this.remoteSectionId || this.manifest.id);
+  }
+
+  /**
+   * Settings, MCP, "Test connection": start (or reach) one custom server the way a thread would, list its tools, and say what
+   * happened. Desktop only. Secret values resolve the server's own ${NAME} placeholders in memory and are scrubbed from the
+   * report; the child process gets this app's environment plus only the env the server itself declares.
+   */
+  async testMcpServer(entry: import('./mcpServerStore').McpServerEntry): Promise<import('./mcpConnectionTest').McpTestResult> {
+    if (Platform.isMobile) return { ok: false, message: 'Testing a server runs on desktop only.', elapsedMs: 0 };
+    const secrets = this.manager.secretEnvResolver?.(undefined) ?? {};
+    const env = { ...(process.env as Record<string, string>), ...secrets };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { testMcpServer } = require('./mcpConnectionTest') as typeof import('./mcpConnectionTest');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ExternalMcpClientPool } = require('./antigravityMcpFallback') as typeof import('./antigravityMcpFallback');
+    return testMcpServer(entry, Object.keys(secrets), {
+      env,
+      makePool: (servers) => new ExternalMcpClientPool({
+        servers: servers as Record<string, import('./HarnessSession').HarnessMcpServerConfig>,
+        cwd: this.getEffectiveCwd(),
+        env: process.env as Record<string, string>,
+      }),
+    });
+  }
+
+  /** Open Settings → Secrets (used by the MCP list's "Fix in Secrets" action). */
+  openSecretsSettings(): void {
+    (this.settingSectionTabs.get('secrets') ?? this.settingTab)?.showSection('secrets');
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    setting?.open();
+    setting?.openTabById(this.secretsSectionId || this.manifest.id);
   }
 
   /** Open Settings → Projects with a blank new-project draft. */
@@ -4910,6 +5060,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // Stable id of this install, stamped on remote threads as their owner.
     this.settings.remoteDaemons = this.settings.remoteDaemons ?? [];
     this.settings.remoteAlwaysAllowedTools = normalizeRemoteAlwaysAllowed(this.settings.remoteAlwaysAllowedTools);
+    this.settings.remoteHostExecAlwaysAllowedPrefixes = normalizeRemoteHostExecPrefixes(this.settings.remoteHostExecAlwaysAllowedPrefixes);
     this.settings.remoteClientId = this.settings.remoteClientId ?? crypto.randomUUID();
     // Ensure secretEnvKeys array exists for installs predating this feature
     this.settings.secretEnvKeys = this.settings.secretEnvKeys ?? [];

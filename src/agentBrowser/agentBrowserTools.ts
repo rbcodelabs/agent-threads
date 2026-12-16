@@ -57,6 +57,7 @@ export const AGENT_BROWSER_TOOL_NAMES = [
   'browser_network',
   'browser_scroll',
   'browser_eval',
+  'browser_request_handoff',
 ] as const;
 
 /**
@@ -420,6 +421,27 @@ export function createAgentBrowserTools(browser: ThreadBrowser): SdkMcpToolDefin
     },
   );
 
+  const boundRequestHandoff = tool(
+    'browser_request_handoff',
+    [
+      'Asks the user to take over this thread\'s browser page themselves — for a login, MFA code, captcha or consent screen you cannot or should not complete.',
+      'Do NOT ask for or type credentials yourself. Call this instead, with a short reason ("Sign in to Reddit"). The chat shows a "Take over" request; the call waits until the user finishes and returns control, declines, or the request lapses (about 2 minutes to accept).',
+      'While the user drives, you cannot read or act on the page, and you never see what they type. After outcome "returned", take a fresh browser_snapshot — the page is wherever they left it (typically signed in).',
+      'Outcomes: returned (continue), declined or expired (tell the user what you need and stop; do not retry in a loop), unavailable (no open page or no handoff UI).',
+    ].join(' '),
+    {
+      reason: z.string().max(200).describe('Short plain-text reason shown to the user, e.g. "Sign in to Reddit"'),
+    },
+    async (args) => {
+      try {
+        const outcome = await browser.requestHandoff(args.reason);
+        return ok({ success: outcome === 'returned', outcome });
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
   return [
     boundNavigate,
     boundSnapshot,
@@ -437,5 +459,6 @@ export function createAgentBrowserTools(browser: ThreadBrowser): SdkMcpToolDefin
     boundNetwork,
     boundScroll,
     boundEval,
+    ...(browser.canRequestHandoff ? [boundRequestHandoff] : []),
   ];
 }

@@ -27,7 +27,7 @@ import { pipeline } from 'stream/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'path';
 
 export const DRIVE_FILES_SERVER = 'google-drive-files';
-const API = 'https://www.googleapis.com';
+export const API = 'https://www.googleapis.com';
 const UPLOAD_CHUNK = 8 * 1024 * 1024; // must be a multiple of 256 KiB
 const MAX_RETRIES = 5;
 const IDLE_TIMEOUT_MS = 120_000;
@@ -88,7 +88,7 @@ export interface TransferContext {
 
 // ── Local path sandbox ──────────────────────────────────────────────────────
 
-async function statOrNull(path: string, follow = true): Promise<import('fs').Stats | null> {
+export async function statOrNull(path: string, follow = true): Promise<import('fs').Stats | null> {
   try { return await (follow ? fsp.stat(path) : fsp.lstat(path)); } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT' || code === 'ENOTDIR') return null;
@@ -131,7 +131,7 @@ export async function resolveInRoots(input: string, roots: string[]): Promise<st
 
 // ── HTTP helpers ────────────────────────────────────────────────────────────
 
-async function readText(response: DriveHttpResponse, limit = 1024 * 1024): Promise<string> {
+export async function readText(response: DriveHttpResponse, limit = 1024 * 1024): Promise<string> {
   if (!response.body) return '';
   const chunks: Buffer[] = [];
   let size = 0;
@@ -147,7 +147,7 @@ async function drain(response: DriveHttpResponse): Promise<void> {
   if (response.body) for await (const _ of response.body) { /* discard */ }
 }
 
-function googleMessage(status: number, text: string): string {
+export function googleMessage(status: number, text: string): string {
   let detail = '';
   try {
     const parsed = JSON.parse(text) as { error?: { message?: string; errors?: Array<{ reason?: string }> } };
@@ -179,12 +179,12 @@ async function* withIdleTimeout(source: AsyncIterable<Uint8Array>, ms: number): 
 const retryable = (status: number) => status === 429 || status >= 500;
 const defaultSleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
-function aborted(ctx: TransferContext): void {
+export function aborted(ctx: TransferContext): void {
   if (ctx.signal?.aborted) throw new Error('Transfer cancelled.');
   ctx.check?.();
 }
 
-async function authed(ctx: TransferContext, extra: Record<string, string> = {}): Promise<Record<string, string>> {
+export async function authed(ctx: TransferContext, extra: Record<string, string> = {}): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${await ctx.getToken()}`, ...extra };
 }
 
@@ -208,14 +208,14 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 /** Drive names are attacker-controllable: neutralise separators, dot-names and denylisted names. */
-function safeFileName(name: string): string {
+export function safeFileName(name: string): string {
   const cleaned = name.replace(/[\\/\0]/g, '_').trim();
   if (!cleaned || /^\.+$/.test(cleaned)) return 'download';
   return isBlockedSegment(cleaned) ? `_${cleaned}` : cleaned;
 }
 
 /** Keep `name` within `maxBytes` UTF-8 bytes (filesystems cap names at 255, and we add ".xxxxxxxx.part"), preserving the extension. */
-function fitName(name: string, maxBytes: number): string {
+export function fitName(name: string, maxBytes: number): string {
   if (Buffer.byteLength(name) <= maxBytes) return name;
   const ext = extname(name);
   const keepExt = Buffer.byteLength(ext) <= 16 ? ext : '';
@@ -223,7 +223,7 @@ function fitName(name: string, maxBytes: number): string {
   while (stem.length && Buffer.byteLength(stem.join('')) + Buffer.byteLength(keepExt) > maxBytes) stem.pop();
   return (stem.join('') || 'download') + keepExt;
 }
-const MAX_DOWNLOAD_NAME_BYTES = 240;
+export const MAX_DOWNLOAD_NAME_BYTES = 240;
 
 export interface DownloadArgs { fileId: string; destPath: string; exportMimeType?: string; overwrite?: boolean }
 export interface DownloadResult { path: string; bytes: number; name: string; mimeType: string; exportedAs?: string }
@@ -296,7 +296,7 @@ export async function downloadDriveFile(ctx: TransferContext, args: DownloadArgs
 }
 
 /** Move the finished temp file into place. Without overwrite this must be exclusive so a file that appeared mid-download is never replaced. */
-async function finalizeDownload(temp: string, target: string, overwrite: boolean): Promise<void> {
+export async function finalizeDownload(temp: string, target: string, overwrite: boolean): Promise<void> {
   if (overwrite) { await fsp.rename(temp, target); return; }
   const exists = () => new Error(`${target} already exists. Pass overwrite: true to replace it.`);
   try {
@@ -314,7 +314,7 @@ async function finalizeDownload(temp: string, target: string, overwrite: boolean
 }
 
 /** Remove the directories `mkdir -p` created (deepest first, stopping at the first one), ignoring non-empty ones. */
-async function removeCreatedDirs(deepest: string, firstCreated: string): Promise<void> {
+export async function removeCreatedDirs(deepest: string, firstCreated: string): Promise<void> {
   for (let dir = deepest; within(firstCreated, dir); dir = dirname(dir)) {
     try { await fsp.rmdir(dir); } catch { return; }
     if (dir === firstCreated) return;
@@ -474,8 +474,8 @@ async function uploadOpenFile(ctx: TransferContext, args: UploadArgs, source: st
 
 // ── MCP surface ─────────────────────────────────────────────────────────────
 
-type JsonRpcMessage = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
-type JsonRpcReply = { jsonrpc: '2.0'; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
+export type JsonRpcMessage = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
+export type JsonRpcReply = { jsonrpc: '2.0'; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
 
 export const DRIVE_FILES_TOOLS = [
   {
