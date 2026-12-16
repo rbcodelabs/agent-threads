@@ -4292,11 +4292,18 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       return result;
     };
     // Resources apply when the container is (re)created: the status then offers Update.
-    const saveResources = async (patch: { memory?: string; cpus?: number; maxConcurrentTurns?: number; folders?: string[]; shareProjectFolders?: boolean; optionalTools?: string[]; allowSyncedStdio?: boolean; watchdog?: boolean }): Promise<void> => {
+    const saveResources = async (patch: { memory?: string; cpus?: number; maxConcurrentTurns?: number; maxLiveSessions?: number; folders?: string[]; shareProjectFolders?: boolean; optionalTools?: string[]; allowSyncedStdio?: boolean; watchdog?: boolean }): Promise<void> => {
       const current = this.plugin.settings.localDaemon ?? { enabled: false, port: 7433 };
       this.plugin.settings.localDaemon = { ...current, ...patch };
       await this.plugin.saveSettings();
     };
+    new Setting(containerEl)
+      .setName('Local daemon: live sessions')
+      .setDesc('Threads the container keeps open at once, a whole number from 1 to 256; blank uses the daemon default (8). Past it, the least-recently-used idle thread is closed to make room (its history stays and it resumes on the next message); a thread that is running or waiting on you is never closed. Applies when the container is next created: choose Update in the block above.')
+      .addText((text) => text
+        .setPlaceholder('8')
+        .setValue(this.plugin.settings.localDaemon?.maxLiveSessions ? String(this.plugin.settings.localDaemon.maxLiveSessions) : '')
+        .onChange(async (value) => { await saveResources({ maxLiveSessions: /^\s*\d+\s*$/.test(value) && Number(value) >= 1 && Number(value) <= 256 ? Number(value) : undefined }); }));
     const memorySetting = new Setting(containerEl)
       .setName('Local daemon memory')
       .setDesc('Memory limit of the local daemon container, e.g. 4G or 2048M (default 4G). Invalid values fall back to 4G. Applies when the container is next created: choose Update in the block above.')

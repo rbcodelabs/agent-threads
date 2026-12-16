@@ -154,6 +154,11 @@ export function resolveDaemonMaxTurns(value?: number | null): number | undefined
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 64 ? value : undefined;
 }
 
+/** A whole number in [1, 256], else undefined (the daemon default applies). */
+export function resolveDaemonMaxLiveSessions(value?: number | null): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 256 ? value : undefined;
+}
+
 /**
  * Oldest daemon this plugin will keep talking to. Bump ONLY when the plugin
  * starts requiring a newer daemon (design section 8).
@@ -330,6 +335,8 @@ export interface LocalDaemonSpec {
   cpus: number;
   /** Cap on concurrent turns (`AGENT_THREADS_MAX_CONCURRENT_TURNS`); absent = the daemon default. */
   maxConcurrentTurns?: number;
+  /** Cap on live sessions (`AGENT_THREADS_MAX_LIVE_SESSIONS`); absent = the daemon default. */
+  maxLiveSessions?: number;
   /** Enabled harnesses; absent = Claude only. */
   harnesses?: readonly LocalHarness[];
   /** Let the daemon accept stdio MCP servers synced from Settings (`allowSyncedStdio`); absent = no. */
@@ -471,6 +478,7 @@ export function specSignature(spec: LocalDaemonSpec): string {
     // Same rule: only the non-default value is hashed.
     ...(spec.allowSyncedStdio ? { allowSyncedStdio: true } : {}),
     ...(spec.maxConcurrentTurns ? { maxConcurrentTurns: spec.maxConcurrentTurns } : {}),
+    ...(spec.maxLiveSessions ? { maxLiveSessions: spec.maxLiveSessions } : {}),
   })).slice(0, 16);
 }
 
@@ -632,6 +640,7 @@ export function runArgs(spec: LocalDaemonSpec): string[] {
     // The container is this Mac's own sandbox, so the user decides here whether synced stdio servers may run in it.
     ...(spec.allowSyncedStdio ? ['--env', 'AGENT_THREADS_ALLOW_SYNCED_STDIO=1'] : []),
     ...(spec.maxConcurrentTurns ? ['--env', `AGENT_THREADS_MAX_CONCURRENT_TURNS=${spec.maxConcurrentTurns}`] : []),
+    ...(spec.maxLiveSessions ? ['--env', `AGENT_THREADS_MAX_LIVE_SESSIONS=${spec.maxLiveSessions}`] : []),
     spec.image ?? localImageRef(spec.version, spec.harnesses),
     ...serveCommand(spec),
   ];

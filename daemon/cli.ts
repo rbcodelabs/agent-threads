@@ -93,7 +93,7 @@ serve options:
   --journal-ttl-days <n>       drop replay-journal entries older than this (default 7, 0 = keep); a client away longer resyncs
   --journal-max-mb <n>         cap one thread's replay journal at about this many MB (default 64, 0 = no cap)
   --max-connections <n>        sockets accepted at once (default 64)
-  --max-live-sessions <n>      sessions with a live claude process at once (default 8)
+  --max-live-sessions <n>      sessions with a live claude process at once (default 8); past it the least-recently-used idle one is closed
   --request-timeout-minutes <n>  cancel a permission/question nobody answers after this long (default 60, 0 = never)
   --harness <kind>       default harness: claude, codex, opencode or antigravity (env AGENT_THREADS_HARNESS). Alone it also restricts the daemon to that one
   --harnesses <a,b,..>   harnesses a client may request (env AGENT_THREADS_HARNESSES, comma separated; config.json harnesses; default: all three)
