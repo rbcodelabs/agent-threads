@@ -12,12 +12,14 @@ async function open(page: Page) {
   await page.goto(url);
   await page.waitForSelector('.ct-settings-shell');
   await page.getByLabel('Settings section').selectOption('mcp');
+  // Rows start collapsed; the Runs on controls live in the open row.
+  await page.locator('.ct-mcp-row-toggle').evaluateAll((els) => els.forEach((e) => (e as HTMLElement).click()));
   await page.waitForSelector('.ct-mcp-runson');
 }
 
 const box = (page: Page, server: string, daemon: string) => page.getByLabel(`Run ${server} on ${daemon}`);
 const calls = (page: Page) => page.evaluate(() => (window as any).__mcpSyncCalls as { creds: Array<{ daemonId: string; kind: string; fields: string[]; ttlSec: number }>; servers: Array<{ daemonId: string; names: string[] }> });
-const row = (page: Page, server: string) => page.locator('.setting-item', { has: page.locator('.setting-item-name', { hasText: new RegExp(`^${server}`) }) });
+const row = (page: Page, server: string) => page.locator(`.ct-mcp-row[data-server="${server}"]`);
 
 test.describe('Settings, MCP: Runs on', () => {
   test('shows the saved opt-ins with the daemon\'s own status, and the reason a toggle is disabled', async ({ page }) => {

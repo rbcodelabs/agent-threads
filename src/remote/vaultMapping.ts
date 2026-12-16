@@ -128,3 +128,23 @@ export function suggestRemoteCwd(
   if (mapped !== undefined) return { cwd: mapped, fromVault: true };
   return { cwd: daemon.defaultCwdRoot ?? '', fromVault: false };
 }
+
+/**
+ * The path on this computer for a path a daemon reported (a file an agent wrote), or undefined when it is outside the
+ * vault mapping and every shared folder. Shared folders (the managed local daemon's `/work/<name>`) are `mounts`.
+ * Unlike a cwd lookup there is no vault-root fallback: a file the host cannot see must not be shown as a vault file.
+ */
+export function mapDaemonFileToHost(
+  mapping: RemoteVaultMapping | undefined,
+  vaultRoot: string | undefined,
+  mounts: ReadonlyArray<{ host: string; name: string }>,
+  remotePath: string,
+): string | undefined {
+  const viaVault = mapping ? mapRemoteToLocal(mapping, vaultRoot, remotePath) : undefined;
+  if (viaVault) return viaVault;
+  for (const m of mounts) {
+    const root = `/work/${m.name}`;
+    if (remotePath.startsWith(`${root}/`)) return `${m.host}${remotePath.slice(root.length)}`;
+  }
+  return undefined;
+}

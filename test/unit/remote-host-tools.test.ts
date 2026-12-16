@@ -10,6 +10,7 @@ import { describeDroppedMcp, isLoopbackUrl, partitionExternalMcpServers } from '
 import { HOST_TOOLS_PLACEHOLDER, applyHostToolsPrompt, buildRemoteEnvironmentPrompt, projectSessionOptions } from '../../src/remote/sessionSpec';
 import { HostToolBroker } from '../../daemon/hostTools';
 import type { HarnessDynamicTool } from '../../src/HarnessSession';
+import { toHarnessDynamicTools } from '../../src/ObsidianTools';
 import type { Thread } from '../../src/types';
 
 const spec = (name: string, server = 'claude_threads', requiresApproval = false) =>
@@ -82,6 +83,42 @@ describe('RemoteHostTools manifest', () => {
     const m = await tools.manifest();
     expect(m.claude_threads.find((t) => t.name === 'design_x')?.alwaysLoad).toBe(true);
     expect(m.claude_threads.find((t) => t.name === 'other_x')).not.toHaveProperty('alwaysLoad');
+  });
+
+  it('offers host_exec when exec: host is set, omits it when off, and blocks it when managed policy disables hostExec.enabled', async () => {
+    const builtIn = [dyn('host_exec', true, 'ran'), dyn('vault_search', false, 'found')];
+
+    // Off by default (even if vault is on)
+    const offTools = new RemoteHostTools({ builtIn, overrides: { vault: 'host' } });
+    expect((await offTools.manifest()).claude_threads?.map((t) => t.name)).toEqual(['vault_search']);
+
+    // Opted in via exec: 'host'
+    const onTools = new RemoteHostTools({
+      builtIn,
+      overrides: { exec: 'host' },
+      hostExecPolicy: { initial: { enabled: true, allowAlways: true }, current: async () => ({ enabled: true, allowAlways: true }) },
+    });
+    expect((await onTools.manifest()).claude_threads?.map((t) => t.name)).toEqual(['host_exec']);
+    expect(await onTools.gateCall('claude_threads', 'host_exec')).toEqual({ ok: true, allowAlways: true });
+
+    // Blocked by managed policy even when exec: 'host' is configured
+    const blockedTools = new RemoteHostTools({
+      builtIn,
+      overrides: { exec: 'host' },
+      hostExecPolicy: { initial: { enabled: false, allowAlways: false }, current: async () => ({ enabled: false, allowAlways: false }) },
+    });
+    expect((await blockedTools.manifest()).claude_threads).toBeUndefined();
+    expect((await blockedTools.gateCall('claude_threads', 'host_exec')).ok).toBe(false);
+  });
+
+  it('preloads built-in host_exec on the daemon but leaves other built-ins deferred', async () => {
+    const def = (name: string) => ({ name, description: 'd', inputSchema: {}, handler: async () => ({ content: [{ type: 'text' as const, text: 'ok' }] }) });
+    const builtIn = toHarnessDynamicTools([def('host_exec'), def('host_execute_command'), def('vault_search')] as never);
+    expect(builtIn.find((t) => t.name === 'host_exec')).toMatchObject({ alwaysLoad: true, requiresApproval: true });
+    expect(builtIn.find((t) => t.name === 'host_execute_command')).not.toHaveProperty('alwaysLoad');
+    const m = await new RemoteHostTools({ builtIn, overrides: { exec: 'host', vault: 'host' } }).manifest();
+    expect(m.claude_threads.find((t) => t.name === 'host_exec')?.alwaysLoad).toBe(true);
+    expect(m.claude_threads.find((t) => t.name === 'vault_search')).not.toHaveProperty('alwaysLoad');
   });
 
   it('offers host-routed built-ins only, honours overrides, and runs the handler', async () => {

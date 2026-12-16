@@ -4,12 +4,14 @@ import { once } from 'events';
 import { request as httpsRequest } from 'https';
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
 import { DRIVE_FILES_SERVER, driveHttp, handleDriveFilesRpc, type DriveHttp } from './GoogleDriveFiles';
+import { GMAIL_FILES_SERVER, handleGmailFilesRpc } from './GoogleGmailFiles';
 
 const DRIVE_FILES_PATH = '/drive-files';
+const GMAIL_FILES_PATH = '/gmail-files';
 /** Large transfers outlive the 5-minute limit applied to forwarded vendor MCP calls. */
 const TRANSFER_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 
-export const GOOGLE_SERVICES = ['docs', 'drive', 'sheets', 'slides', 'gmail', 'calendar'] as const;
+export const GOOGLE_SERVICES = ['docs', 'drive', 'sheets', 'slides', 'gmail', 'calendar', 'tasks'] as const;
 type Service = typeof GOOGLE_SERVICES[number];
 export type GoogleWorkspaceSelection = Partial<Record<Service, boolean>>;
 interface DocsSync {
@@ -95,8 +97,8 @@ export class GoogleWorkspaceMcp {
     if (!plugin) return 'Enable Google Docs Sync, then connect your Google account in its settings.';
     if (plugin.tokenStore.supportsConnectionGuard !== true) return 'Update Google Docs Sync to a release with guarded connection refresh support, then restart this plugin.';
     if (!plugin.tokenStore.get()?.refreshToken) return 'Connect your Google account in Google Docs Sync settings.';
-    const scopeHint = (['gmail', 'calendar'] as const).some(service => this.enabled[service])
-      ? ' Gmail and Calendar need extra permissions: if their tools fail with a 403 or insufficient-scope error, disconnect and reconnect your account in Google Docs Sync.' : '';
+    const scopeHint = (['gmail', 'calendar', 'tasks'] as const).some(service => this.enabled[service])
+      ? ' Gmail, Calendar and Tasks need extra permissions: if their tools fail with a 403 or insufficient-scope error, disconnect and reconnect your account in Google Docs Sync.' : '';
     return this.lastFailure || 'Connected through Google Docs Sync. Google validates service access when a thread connects.' + scopeHint;
   }
 
@@ -165,6 +167,7 @@ export class GoogleWorkspaceMcp {
       [`google-${service}`, { type: 'http', url: `${this.origin}/${service}`, headers }],
       // Same capability and revocation: local-disk transfers ride on the Drive opt-in.
       ...(service === 'drive' ? [[DRIVE_FILES_SERVER, { type: 'http', url: `${this.origin}${DRIVE_FILES_PATH}`, headers }] as [string, Config]] : []),
+      ...(service === 'gmail' ? [[GMAIL_FILES_SERVER, { type: 'http', url: `${this.origin}${GMAIL_FILES_PATH}`, headers }] as [string, Config]] : []),
     ]));
   }
 
@@ -245,7 +248,7 @@ export class GoogleWorkspaceMcp {
    * Local MCP endpoint for large Drive transfers. Unlike the vendor endpoints this is not
    * forwarded: the tools run here and move bytes between Drive and the local disk.
    */
-  private async handleTransfer(body: Buffer, response: ServerResponse, binding: Binding, controller: AbortController): Promise<void> {
+  private async handleTransfer(body: Buffer, response: ServerResponse, binding: Binding, controller: AbortController, rpc: typeof handleDriveFilesRpc = handleDriveFilesRpc): Promise<void> {
     let parsed: unknown;
     try { parsed = JSON.parse(body.toString('utf8')); } catch { this.reply(response, 400, 'Invalid JSON-RPC request.'); return; }
     const messages = (Array.isArray(parsed) ? parsed : [parsed]) as Array<Parameters<typeof handleDriveFilesRpc>[0]>;
@@ -270,7 +273,7 @@ export class GoogleWorkspaceMcp {
     try {
       const replies = [];
       for (const message of messages) {
-        const reply = await handleDriveFilesRpc(message, ctx);
+        const reply = await rpc(message, ctx);
         if (reply) replies.push(reply);
       }
       if (!replies.length) { response.writeHead(202); response.end(); return; }
@@ -286,8 +289,8 @@ export class GoogleWorkspaceMcp {
     if (request.headers.host !== this.origin.slice('http://'.length) || (request.headers.origin && request.headers.origin !== this.origin)) {
       this.reply(response, 403, 'Local native MCP clients only.'); return;
     }
-    const transfer = request.url === DRIVE_FILES_PATH;
-    const service = transfer ? 'drive' : GOOGLE_SERVICES.find(value => request.url === `/${value}`);
+    const transfer = request.url === DRIVE_FILES_PATH || request.url === GMAIL_FILES_PATH;
+    const service = request.url === DRIVE_FILES_PATH ? 'drive' : request.url === GMAIL_FILES_PATH ? 'gmail' : GOOGLE_SERVICES.find(value => request.url === `/${value}`);
     if (!service) { this.reply(response, 404, 'Unknown Google service.'); return; }
     if (!(transfer ? ['POST'] : ['POST', 'GET', 'DELETE']).includes(request.method ?? '')) { this.reply(response, 405, 'Unsupported MCP method.'); return; }
     const binding = [...this.bindings.values()].find(value => request.headers.authorization === `Bearer ${value.capability}`);
@@ -306,7 +309,7 @@ export class GoogleWorkspaceMcp {
         if (size > 10 * 1024 * 1024) { this.reply(response, 413, 'MCP request exceeds 10 MiB.'); return; }
         chunks.push(Buffer.from(chunk));
       }
-      if (transfer) { await this.handleTransfer(Buffer.concat(chunks), response, binding, controller); return; }
+      if (transfer) { await this.handleTransfer(Buffer.concat(chunks), response, binding, controller, request.url === GMAIL_FILES_PATH ? handleGmailFilesRpc : handleDriveFilesRpc); return; }
       const token = await this.accessToken(binding, controller.signal);
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
       for (const name of requestHeaders) {

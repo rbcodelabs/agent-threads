@@ -17,8 +17,9 @@ import {
   type SettingsPopoverModel,
 } from './composerPopovers';
 import { forkBlockedReason } from './remote/threadLocation';
-import { canAlwaysAllow, parsePermissionDetail } from './permissionDetail';
-import { isPermissionPreApprovedForThread, recordAlwaysAllow } from './remoteAlwaysAllow';
+import { parsePermissionDetail } from './permissionDetail';
+import { appendAlwaysControl, buildAlwaysChoices } from './permissionCard';
+import { isPermissionPreApprovedForThread } from './remoteAlwaysAllow';
 import { contributionApprovalPredicate } from './contributedToolApproval';
 import type { ViewStateResult } from 'obsidian';
 import { renderMarkdown as renderSharedMarkdown, renderMessage, renderToolResultImages, linkifyUrls, ToolCallRenderer, createThreadLinkHost, type MessageRenderHost } from './messageRenderer';
@@ -47,7 +48,6 @@ import type ClaudeThreadsPlugin from './main';
 import { isDefaultThreadTitle } from './thread-title-utils';
 import { formatToolName } from './ClaudeSession';
 import { isHostExecPermission, normalizeToolCallStyle, type ToolPathContext } from './toolNameUtils';
-import { addHostExecPrefix, hostExecAlwaysAllowOffer } from './hostExecPrefix';
 import { applyToolCallStyleClass, refreshToolRowByUseId } from './toolCallDom';
 import { MAIN_WINDOW_ROWS, computeWindowStart } from './messageWindow';
 import { groupToolRuns, liveToolGroupKey, mergeAdjacentToolOnlyMessages, isBrowserTool } from './toolNameUtils';
@@ -2393,12 +2393,24 @@ export class ThreadsView extends ItemView {
    * Returns null for files Obsidian cannot open.
    */
   private toVaultRelPath(filePath: string, bridges: BridgeInfo[]): string | null {
+    filePath = this.toHostPath(filePath);
     const adapter = this.app.vault.adapter as { basePath?: string };
     const vaultBase = adapter.basePath ?? '';
     if (vaultBase && filePath.startsWith(vaultBase + path.sep)) {
       return filePath.slice(vaultBase.length + 1);
     }
     return mapToVaultPath(filePath, bridges)?.vaultRelPath ?? null;
+  }
+
+  /**
+   * A remote thread's agent reports paths on the daemon (`/vault/notes/x.md`). Translate those that sit under the
+   * vault mapping or a shared folder to this computer's path; anything else (and every local thread's path) is as-is.
+   */
+  private toHostPath(filePath: string): string {
+    if (isHttpUrl(filePath)) return filePath;
+    const remote = this.activeThreadId ? this.manager.getThread(this.activeThreadId)?.remote : undefined;
+    if (!remote) return filePath;
+    return this.plugin.mapPathFromDaemon(remote.daemonId, filePath) ?? filePath;
   }
 
   /** Render (or hide) the edited-files card below the chat area. */
@@ -2510,19 +2522,20 @@ export class ThreadsView extends ItemView {
       }
       // A remote thread's file paths are on the daemon's machine: opening them here would hit (or miss) an unrelated local file.
       const activeRemote = this.activeThreadId ? this.manager.getThread(this.activeThreadId)?.remote : undefined;
-      if (activeRemote) {
+      const hostPath = this.toHostPath(filePath);
+      if (activeRemote && hostPath === filePath) {
         new Notice(`This file is on ${this.plugin.daemonRegistry?.nameOf(activeRemote.daemonId) ?? 'the remote machine'}; it cannot be opened from here.`);
         return;
       }
-      if (/\.html?$/i.test(filePath) && isWebViewerEnabled(this.app)) {
-        this.openLink(toFileUrl(filePath));
+      if (/\.html?$/i.test(hostPath) && isWebViewerEnabled(this.app)) {
+        this.openLink(toFileUrl(hostPath));
         return;
       }
 
       const adapter = this.app.vault.adapter as { basePath?: string };
       const vaultBase = adapter.basePath ?? '';
-      if (vaultBase && filePath.startsWith(vaultBase + path.sep)) {
-        const rel = filePath.slice(vaultBase.length + 1);
+      if (vaultBase && hostPath.startsWith(vaultBase + path.sep)) {
+        const rel = hostPath.slice(vaultBase.length + 1);
         const file = this.app.vault.getAbstractFileByPath(rel);
         if (file) {
           if (this.plugin.isConversationFirst()) {
@@ -2535,7 +2548,7 @@ export class ThreadsView extends ItemView {
         }
       }
       // Repo file mirrored into the vault by a bridge: open the synced vault copy.
-      const match = mapToVaultPath(filePath, this.getBridges());
+      const match = mapToVaultPath(hostPath, this.getBridges());
       if (match) {
         const file = this.app.vault.getAbstractFileByPath(match.vaultRelPath);
         if (file) {
@@ -2551,10 +2564,10 @@ export class ThreadsView extends ItemView {
       // Outside the vault. Give the host first refusal: Geode can open a file
       // that sits inside a Project folder the user attached read-only, and
       // going straight to the OS would silently ignore that grant.
-      if (await openLocalFileViaHost(this.app, filePath)) return;
+      if (await openLocalFileViaHost(this.app, hostPath)) return;
       // No host routing (Obsidian) — open with the OS default application.
       const { shell } = require('electron') as { shell: { openPath: (p: string) => Promise<string> } };
-      await shell.openPath(filePath);
+      await shell.openPath(hostPath);
     } catch (err) {
       new Notice(`Could not open file: ${(err as Error).message}`);
     }
@@ -4909,27 +4922,19 @@ export class ThreadsView extends ItemView {
     this.renderPermissionDetail(body, detail);
 
     const actions = card.createDiv('ct-permission-actions');
-    const hostExecPrefix = hostExecAlwaysAllowOffer({ toolName, detail }, hostExecState(this.plugin.managedPolicy?.peek()).allowAlways);
     actions.createEl('button', { text: 'Deny', cls: 'ct-permission-btn ct-permission-deny' })
       .addEventListener('click', () => done(false));
     actions.createEl('button', { text: isHostExecPermission(toolName) ? 'Allow once' : 'Allow', cls: 'ct-permission-btn ct-permission-allow' })
       .addEventListener('click', () => done(true));
-    if (hostExecPrefix) {
-      // Scoped to a command prefix; never adds host_exec to alwaysAllowedTools.
-      actions.createEl('button', { text: `Always allow \`${hostExecPrefix}\``, cls: 'ct-permission-btn ct-permission-always' })
-        .addEventListener('click', async () => {
-          if (addHostExecPrefix(this.plugin.settings, hostExecPrefix)) await this.plugin.saveSettings();
-          done(true);
-        });
-    }
-    if (canAlwaysAllow(toolName)) {
-      // Stored under this thread's daemon when remote, so it cannot leak to local threads or other daemons.
-      const scope = this.activeThreadId ? this.manager.getRemoteScope(this.activeThreadId) : null;
-      actions.createEl('button', { text: 'Always Allow', cls: 'ct-permission-btn ct-permission-always' })
-        .addEventListener('click', async () => {
-          if (recordAlwaysAllow(this.plugin.settings, toolName, scope)) await this.plugin.saveSettings();
-          done(true);
-        });
+    // One "Always" control (this thread / saved prefix / every session); a remote thread's saved approval is scoped to its daemon.
+    const threadId = this.activeThreadId;
+    if (threadId) {
+      appendAlwaysControl(actions, buildAlwaysChoices({ toolName, detail }, threadId, {
+        manager: this.manager,
+        getSettings: () => this.plugin.settings,
+        saveSettings: () => this.plugin.saveSettings(),
+        hostExecAllowAlways: hostExecState(this.plugin.managedPolicy?.peek()).allowAlways,
+      }), () => true, () => done(true));
     }
 
     return card;

@@ -6,8 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TAKEOVER_REQUEST_TTL_SECONDS } from '../../src/browserSession';
 import {
   HANDOFF_CAPTURE_MS,
+  TAKEOVER_REQUEST_TTL_MS,
   HANDOFF_RETURNED_MS,
   LoginHandoffController,
   type LoginHandoffSnapshot,
@@ -508,5 +510,65 @@ describe('LoginHandoffController — take over the agent\'s own page', () => {
     controller.takeOver('thread-1');
     expect(controller.takeOver('thread-1').ok).toBe(false);
     controller.stop();
+  });
+});
+
+describe('LoginHandoffController — agent-initiated take-over request', () => {
+  function reqHarness(alive = true) {
+    const guest = makeLoginGuest();
+    (guest.guest as unknown as Record<string, unknown>).isAlive = () => alive;
+    (guest.guest as unknown as Record<string, unknown>).facts = () => ({ url: 'https://www.reddit.com/login/', viewport: { width: 1280, height: 800 } });
+    const pool = { peek: (id: string) => (id === 'thread-1' ? guest.guest : null), releaseLoginGuest: vi.fn() } as unknown as AgentBrowserPool;
+    const controller = new LoginHandoffController({ getPool: () => pool, bridgeDeps: { geode: null, ipcRenderer: null } });
+    return { controller, guest };
+  }
+
+  it('raises a requested takeover snapshot with the reason, without touching the page', async () => {
+    const { controller, guest } = reqHarness();
+    void controller.requestTakeover('thread-1', '  Sign in\n to Reddit ');
+    expect(controller.getSnapshot('thread-1')).toMatchObject({ phase: 'requested', kind: 'takeover', reason: 'Sign in to Reddit', host: 'www.reddit.com' });
+    expect((guest.guest as unknown as { userDriving?: boolean }).userDriving).toBeUndefined();
+    controller.stop();
+  });
+
+  it('accept then return resolves "returned"', async () => {
+    const { controller } = reqHarness();
+    const outcome = controller.requestTakeover('thread-1', 'Sign in');
+    expect(await controller.takeControl('thread-1')).toEqual({ ok: true });
+    expect(controller.getSnapshot('thread-1')).toMatchObject({ phase: 'active', mode: 'takeover' });
+    controller.returnControl('thread-1');
+    await expect(outcome).resolves.toBe('returned');
+    controller.stop();
+  });
+
+  it('Not now resolves "declined"; a lapse resolves "expired"', async () => {
+    const a = reqHarness();
+    const declined = a.controller.requestTakeover('thread-1', 'x');
+    a.controller.dismissRequest('thread-1');
+    await expect(declined).resolves.toBe('declined');
+
+    const b = reqHarness();
+    const expired = b.controller.requestTakeover('thread-1', 'x', 1000);
+    await vi.advanceTimersByTimeAsync(1001);
+    await expect(expired).resolves.toBe('expired');
+    expect(b.controller.getSnapshot('thread-1')).toMatchObject({ phase: 'expired', kind: 'takeover' });
+    a.controller.stop(); b.controller.stop();
+  });
+
+  it('is unavailable with no live page or while a handoff is active; stop() cancels', async () => {
+    await expect(reqHarness(false).controller.requestTakeover('thread-1', 'x')).resolves.toBe('unavailable');
+    const { controller } = reqHarness();
+    controller.takeOver('thread-1');
+    await expect(controller.requestTakeover('thread-1', 'x')).resolves.toBe('unavailable');
+    controller.returnControl('thread-1');
+    const pending = controller.requestTakeover('thread-1', 'x');
+    controller.stop();
+    await expect(pending).resolves.toBe('cancelled');
+  });
+});
+
+describe('take-over request TTL', () => {
+  it('the controller and the card agree on how long a request lives', () => {
+    expect(TAKEOVER_REQUEST_TTL_MS).toBe(TAKEOVER_REQUEST_TTL_SECONDS * 1000);
   });
 });
