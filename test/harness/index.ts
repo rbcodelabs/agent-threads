@@ -272,6 +272,7 @@ const mockPlugin = {
   // Only my-server has a copy of the vault; plain-box cannot see a thread's folder.
   mapCwdToDaemon: (daemonId: string) => (daemonId === 'my-server' ? '/home/user/vault/Products/Agent Threads' : undefined),
   mapCwdFromDaemon: () => undefined,
+  mapPathFromDaemon: () => undefined,
   // `?daemonoffer=1`: the managed local daemon can run here but is not set up (the picker offers to set it up).
   isLocalDaemonSetupOffered: () => new URLSearchParams(window.location.search).has('daemonoffer'),
   openLocalDaemonSettings: () => { (window as any).__localDaemonSettingsOpened = true; },
