@@ -490,11 +490,22 @@ describe('hardening: environment, images, request expiry, live-session cap', () 
     expect(await c.cmd('resolve.permission', { threadId: 't', requestId: req.args.requestId, allow: true })).toMatchObject({ type: 'err', code: 'not_found' });
   });
 
-  it('maxLiveSessions: a further session.open is refused until a slot frees', async () => {
+  it('maxLiveSessions: a further session.open evicts the least-recently-used idle session', async () => {
     const td = await daemon({ config: { maxLiveSessions: 2 } });
     const c = await client(td);
     expect((await open(c, 'a')).type).toBe('ack');
     expect((await open(c, 'b')).type).toBe('ack');
+    expect((await open(c, 'c')).type).toBe('ack');
+  });
+
+  it('maxLiveSessions: refuses a further open while every session is running a turn, until a slot frees', async () => {
+    const td = await daemon({ config: { maxLiveSessions: 2 } });
+    const c = await client(td);
+    expect((await open(c, 'a')).type).toBe('ack');
+    expect((await open(c, 'b')).type).toBe('ack');
+    expect((await c.cmd('session.send', { threadId: 'a', text: 'x', userMessageUuid: 'ua' })).type).toBe('ack');
+    expect((await c.cmd('session.send', { threadId: 'b', text: 'y', userMessageUuid: 'ub' })).type).toBe('ack');
+    await sleep(20);
     expect(await open(c, 'c')).toMatchObject({ type: 'err', code: 'conflict' });
     await c.cmd('session.close', { threadId: 'a' });
     expect((await open(c, 'c')).type).toBe('ack');
