@@ -35,6 +35,8 @@ describe('maxLiveSessions slots', () => {
     await ready(0); await ready(1);
     expect(() => host.open('t3', spec())).toThrow(/maxLiveSessions/);
     made[0].die();
+    // Release waits for the advisory auth preflight so its notice is not dropped; that is a promise tick, not a timer.
+    await new Promise((r) => setTimeout(r, 10));
     expect(host.list().find((t) => t.threadId === 't1')?.open).toBe(false);
     expect(() => host.open('t3', spec())).not.toThrow();
     host.shutdown?.();
