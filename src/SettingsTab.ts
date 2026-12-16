@@ -66,7 +66,7 @@ import { kvRowsToRecord, missingSecretRefs, validateKvName, validateRemoteForm, 
 import { buildMcpRows, stripScheme, describeMcpHealth, describeRunsOn, unconnectedPresets, type McpRowModel } from './mcpServerRows';
 import { promptConfirm } from './confirmModal';
 import { describeRepo, formatRepoLines, parseRepoLines, type RemoteReposSource } from './remote/repos';
-import { LIMITS_NEEDS_ADMIN, describeLimitsReadOnly, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
+import { LIMITS_NEEDS_ADMIN, type LimitsLoad, type RemoteLimitsSource } from './remote/limits';
 import type { McpServerStatusEntry } from './ClaudeSession';
 import { removeRemoteAlwaysAllow } from './remoteAlwaysAllow';
 
@@ -4292,7 +4292,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       return result;
     };
     // Resources apply when the container is (re)created: the status then offers Update.
-    const saveResources = async (patch: { memory?: string; cpus?: number; folders?: string[]; shareProjectFolders?: boolean; optionalTools?: string[]; allowSyncedStdio?: boolean; watchdog?: boolean }): Promise<void> => {
+    const saveResources = async (patch: { memory?: string; cpus?: number; maxConcurrentTurns?: number; folders?: string[]; shareProjectFolders?: boolean; optionalTools?: string[]; allowSyncedStdio?: boolean; watchdog?: boolean }): Promise<void> => {
       const current = this.plugin.settings.localDaemon ?? { enabled: false, port: 7433 };
       this.plugin.settings.localDaemon = { ...current, ...patch };
       await this.plugin.saveSettings();
@@ -4362,11 +4362,19 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
         .setPlaceholder('4')
         .setValue(this.plugin.settings.localDaemon?.cpus ? String(this.plugin.settings.localDaemon.cpus) : '')
         .onChange(async (value) => { await saveResources({ cpus: /^\s*\d+\s*$/.test(value) ? Number(value) : undefined }); }));
-    // Read-only: the local daemon's admin token is minted inside the container and never reaches this app (credsPusher.ts).
-    const limitsSetting = this.plugin.remoteLimits ? new Setting(containerEl).setName('Local daemon: concurrent turns').setDesc('Loading…') : undefined;
+    // The admin token is minted inside the container and never reaches this app (credsPusher.ts), so the cap is set like
+    // CPUs: saved here and passed to the container as an environment variable when it is next created.
+    const limitsSetting = new Setting(containerEl)
+      .setName('Local daemon: concurrent turns')
+      .setDesc('Loading…')
+      .addText((text) => text
+        .setPlaceholder('default')
+        .setValue(this.plugin.settings.localDaemon?.maxConcurrentTurns ? String(this.plugin.settings.localDaemon.maxConcurrentTurns) : '')
+        .onChange(async (value) => { await saveResources({ maxConcurrentTurns: /^\s*\d+\s*$/.test(value) && Number(value) >= 1 && Number(value) <= 64 ? Number(value) : undefined }); }));
+    const limitsHint = 'Whole number from 1 to 64; blank uses the daemon default. Applies when the container is next created: choose Update in the block above. ';
+    limitsSetting.setDesc(limitsHint);
     void this.plugin.remoteLimits?.get(LOCAL_DAEMON_ID).then((load) => {
-      if (!limitsSetting) return;
-      limitsSetting.setDesc(describeLimitsReadOnly(load));
+      limitsSetting.setDesc(limitsHint + (load.ok ? `Now: ${load.value.maxConcurrentTurns}, ${load.value.turnsInFlight} running.` : ''));
       // The help icon copied the "Loading…" text into its tooltip when the row was built; keep it in step with the real text.
       const icon = limitsSetting.settingEl.querySelector<HTMLElement>('.ct-help-icon');
       const text = limitsSetting.descEl.textContent?.trim() ?? '';
@@ -4379,7 +4387,7 @@ export class ClaudeThreadsSettingTab extends PluginSettingTab {
       snapshot: () => controller.snapshot(),
       snapshotQuick: () => controller.snapshot({ quick: true }),
       subscribe: (listener) => controller.subscribe(listener),
-      setVisible: (visible) => { for (const s of [setting, memorySetting, cpusSetting, ...(limitsSetting ? [limitsSetting] : []), projectFoldersSetting, syncedStdioSetting, watchdogSetting, foldersSetting, ...optionalSettings]) s.settingEl.style.display = visible ? '' : 'none'; },
+      setVisible: (visible) => { for (const s of [setting, memorySetting, cpusSetting, limitsSetting, projectFoldersSetting, syncedStdioSetting, watchdogSetting, foldersSetting, ...optionalSettings]) s.settingEl.style.display = visible ? '' : 'none'; },
       confirm: (message) => promptConfirm(this.app, { message, confirmLabel: 'Continue', danger: false }),
       cancel: () => controller.cancel(),
       openUrl: (url) => { try { window.open(url, '_blank'); } catch { /* the panel keeps a link */ } },

@@ -13,7 +13,7 @@ test('the help icon follows the row description after it loads', async ({ page }
   await page.goto(settingsUrl + '?section=remote');
   await page.waitForSelector('.ct-settings-tab-body.is-hosted');
   const row = page.locator('.setting-item', { hasText: NAME });
-  await expect(row.locator('.setting-item-description')).toContainText('3 concurrent turns', { timeout: 5000 });
+  await expect(row.locator('.setting-item-description')).toContainText('Now: 3, 2 running', { timeout: 5000 });
   const icon = row.locator('.ct-help-icon');
   await expect(icon).toHaveCount(1);
   const desc = (await row.locator('.setting-item-description').textContent())!.trim();

@@ -62,6 +62,7 @@ import {
   HOST_PORT_SEARCH_LIMIT,
   LOCAL_DAEMON_ID,
   resolveDaemonCpus,
+  resolveDaemonMaxTurns,
   resolveDaemonMemory,
   LABEL_SPEC,
   LABEL_VERSION,
@@ -399,7 +400,7 @@ export class LocalDaemonController {
   }
 
   private specFor(vaultPath: string, version: string, port: number): LocalDaemonSpec {
-    return { vaultPath, version, hostPort: port, maskedDirs: this.maskedDirs(vaultPath), externalRoots: this.extRoots, workFolders: this.workFolders, memory: resolveDaemonMemory(this.settings().memory), cpus: resolveDaemonCpus(this.settings().cpus), harnesses: this.harnesses(), ...(this.settings().allowSyncedStdio ? { allowSyncedStdio: true } : {}) };
+    return { vaultPath, version, hostPort: port, maskedDirs: this.maskedDirs(vaultPath), externalRoots: this.extRoots, workFolders: this.workFolders, memory: resolveDaemonMemory(this.settings().memory), cpus: resolveDaemonCpus(this.settings().cpus), ...(resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) ? { maxConcurrentTurns: resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) } : {}), harnesses: this.harnesses(), ...(this.settings().allowSyncedStdio ? { allowSyncedStdio: true } : {}) };
   }
 
   private emptyObserved(partial: Partial<Observed>): Observed {
