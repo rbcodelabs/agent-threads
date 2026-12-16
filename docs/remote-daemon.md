@@ -676,7 +676,7 @@ Read this before exposing the daemon beyond `127.0.0.1`.
 
 Limits that keep one bad client from exhausting the machine (all in `config.json`, env or flags): at most 64 sockets
 (`maxConnections`) and 16 not-yet-authenticated ones; frames before `hello` are capped at 4 KB; a client that stops reading
-replies is dropped like a slow event consumer; at most 8 live sessions (`maxLiveSessions`); an unanswered permission or
+replies is dropped like a slow event consumer; at most 8 live sessions (`maxLiveSessions`; past it the least-recently-used idle one is closed); an unanswered permission or
 question is canceled after 60 minutes (`requestTimeoutMinutes`, 0 = never) so a forgotten prompt cannot block a turn
 forever. The audit log (`audit.ndjson`) is batched, does not record per-event acknowledgements, and rotates at 5 MB keeping
 three old files. Raw logs (`logs/<thread>.jsonl`) follow the journal retention: files older than `journalTtlDays` are
