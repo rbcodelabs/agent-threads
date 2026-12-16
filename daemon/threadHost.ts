@@ -317,6 +317,8 @@ export class ThreadHost {
     // A client that never saw our ack (timeout, dropped socket) sends the same message again under a new
     // cmdId. The message id is the idempotency key: accept it once, acknowledge repeats without running them.
     if (rt.seenSends.includes(userMessageUuid)) return;
+    // A driver whose session ended by itself can never run this send; drop it so the cold resume below starts a fresh one.
+    if (rt.driver?.ended) this.stop(threadId, rt, 'idle');
     if (rt.driver?.turnInFlight) throw new HostError('conflict', 'a turn is already in flight');
     const cap = this.opts.maxConcurrentTurns;
     if (cap !== undefined && this.turnsInFlight() >= cap) {
@@ -475,6 +477,9 @@ export class ThreadHost {
     if (!idleMs || idleMs <= 0) return [];
     const reaped: string[] = [];
     for (const [id, rt] of this.threads) {
+      if (rt.driver?.ended) { this.stop(id, rt, 'idle'); reaped.push(id); }
+    }
+    for (const [id, rt] of this.threads) {
       const d = rt.driver;
       if (d && d.canIdleReap() && at - d.lastActivityAt >= idleMs) {
         this.stop(id, rt, 'idle');
@@ -571,12 +576,18 @@ export class ThreadHost {
 
   private liveSessions(): number {
     let n = 0;
-    for (const rt of this.threads.values()) if (rt.driver) n++;
+    for (const rt of this.threads.values()) if (rt.driver && !rt.driver.ended) n++;
     return n;
+  }
+
+  /** Free the slots of drivers whose session already ended by itself (a stale driver cannot take a send anyway). */
+  private releaseEnded(): void {
+    for (const [id, rt] of this.threads) if (rt.driver?.ended) this.stop(id, rt, 'idle');
   }
 
   private startDriver(threadId: string, rt: Runtime, spec: RemoteSessionSpec, resume: string | undefined): void {
     const cap = this.opts.maxLiveSessions;
+    if (cap !== undefined) this.releaseEnded();
     if (cap !== undefined && this.liveSessions() >= cap) {
       throw new HostError('conflict', `the daemon already has ${cap} live sessions (maxLiveSessions); close or wait for an idle one to be reaped, then retry`);
     }
@@ -605,6 +616,8 @@ export class ThreadHost {
           checkCwd: (p) => { if (this.cwdPolicy) assertCwdAllowed(p, this.cwdPolicy); },
         },
         onCwdChanged: (cwd, origin) => { if (rt.gen === gen) this.cwdChanged(rt, cwd, origin); },
+        // Event-driven slot release: the session died on its own, so stop the driver now rather than waiting for the idle reaper.
+        onEnded: () => { if (rt.gen === gen && rt.driver) this.stop(threadId, rt, 'idle'); },
         onRawEvent: (e) => { if (rt.gen === gen) this.opts.rawLog?.(threadId, e); },
         ...(this.coordTools ? { coordinationTools: () => this.coordTools!(threadId) } : {}),
       });

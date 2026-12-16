@@ -41,6 +41,13 @@ export interface HarnessSession {
   readonly hasPendingPermission: boolean;
   canIdleReap(): boolean;
   /**
+   * The session tore itself down (its message pump ended on its own: terminal error, CLI exit) and can no longer take a
+   * send. Absent for harnesses that cannot detect this. A host that keeps its own slot for the session must free it.
+   */
+  hasEnded?(): boolean;
+  /** Call `listener` once when the session ends on its own (see `hasEnded`). Not called for an explicit `close()` or an internal restart. */
+  onEnded?(listener: () => void): void;
+  /**
    * `startMode.attachOnly` is for remote sessions only: follow a turn that was
    * running when the host last quit, without making the daemon start anything.
    */

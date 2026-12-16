@@ -48,6 +48,8 @@ export interface DriverContext {
   localTools?: LocalToolsPort;
   /** A local worktree tool moved the session's working directory; the host persists it and tells the client. */
   onCwdChanged?(cwd: string, originRepoPath?: string | null): void;
+  /** The session ended on its own (process gone, pump finished); the host stops the driver so the slot is freed and the next send cold-resumes. */
+  onEnded?(): void;
   /** Raw SDK events for the daemon's own JSONL log. Never on the wire. */
   onRawEvent?(event: Record<string, unknown>): void;
   /**
@@ -67,6 +69,8 @@ export interface SessionDriver {
   readonly lastActivityAt: number;
   /** Mirror of `HarnessSession.canIdleReap()`. */
   canIdleReap(): boolean;
+  /** The underlying session ended on its own and can take no more sends; the host frees its slot. Absent = never. */
+  readonly ended?: boolean;
   /** Start a turn. Must not block; output arrives through `emit`. */
   send(text: string, userMessageUuid: string, images?: WireImage[]): void;
   /** Stop the running turn; pending requests are canceled. */
