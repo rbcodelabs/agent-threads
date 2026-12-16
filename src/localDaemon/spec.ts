@@ -149,6 +149,11 @@ export function resolveDaemonCpus(value?: number | null): number {
   return Math.min(value, MAX_DAEMON_CPUS);
 }
 
+/** A whole number in [1, 64], else undefined (the daemon default applies). */
+export function resolveDaemonMaxTurns(value?: number | null): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 64 ? value : undefined;
+}
+
 /**
  * Oldest daemon this plugin will keep talking to. Bump ONLY when the plugin
  * starts requiring a newer daemon (design section 8).
@@ -323,6 +328,8 @@ export interface LocalDaemonSpec {
   workFolders?: ReadonlyArray<ExternalRootMount>;
   memory: string;
   cpus: number;
+  /** Cap on concurrent turns (`AGENT_THREADS_MAX_CONCURRENT_TURNS`); absent = the daemon default. */
+  maxConcurrentTurns?: number;
   /** Enabled harnesses; absent = Claude only. */
   harnesses?: readonly LocalHarness[];
   /** Let the daemon accept stdio MCP servers synced from Settings (`allowSyncedStdio`); absent = no. */
@@ -463,6 +470,7 @@ export function specSignature(spec: LocalDaemonSpec): string {
     ...(isDefaultHarnessSet(spec.harnesses) ? {} : { harnesses: normalizeHarnesses(spec.harnesses) }),
     // Same rule: only the non-default value is hashed.
     ...(spec.allowSyncedStdio ? { allowSyncedStdio: true } : {}),
+    ...(spec.maxConcurrentTurns ? { maxConcurrentTurns: spec.maxConcurrentTurns } : {}),
   })).slice(0, 16);
 }
 
@@ -623,6 +631,7 @@ export function runArgs(spec: LocalDaemonSpec): string[] {
     '--env', `AGENT_THREADS_HARNESSES=${normalizeHarnesses(spec.harnesses).join(',')}`,
     // The container is this Mac's own sandbox, so the user decides here whether synced stdio servers may run in it.
     ...(spec.allowSyncedStdio ? ['--env', 'AGENT_THREADS_ALLOW_SYNCED_STDIO=1'] : []),
+    ...(spec.maxConcurrentTurns ? ['--env', `AGENT_THREADS_MAX_CONCURRENT_TURNS=${spec.maxConcurrentTurns}`] : []),
     spec.image ?? localImageRef(spec.version, spec.harnesses),
     ...serveCommand(spec),
   ];

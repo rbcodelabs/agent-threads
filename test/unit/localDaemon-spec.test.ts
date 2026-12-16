@@ -21,6 +21,7 @@ import {
   resolveWorkFolders,
   sharedFolderList,
   resolveDaemonCpus,
+  resolveDaemonMaxTurns,
   resolveDaemonMemory,
   prepareArgs,
   prepareScript,
@@ -244,7 +245,7 @@ describe('golden argv', () => {
 describe('specSignature', () => {
   it('is stable and changes with anything fixed at run', () => {
     expect(specSignature(spec)).toBe(specSignature({ ...spec }));
-    for (const change of [{ hostPort: 7434 }, { version: '0.66.0' }, { maskedDirs: ['.geode'] }, { memory: '8G' }, { cpus: 2 }, { vaultPath: '/Users/user/Other' }]) {
+    for (const change of [{ hostPort: 7434 }, { version: '0.66.0' }, { maskedDirs: ['.geode'] }, { memory: '8G' }, { cpus: 2 }, { maxConcurrentTurns: 8 }, { vaultPath: '/Users/user/Other' }]) {
       expect(specSignature({ ...spec, ...change })).not.toBe(specSignature(spec));
     }
   });
@@ -305,5 +306,15 @@ describe('staleDaemonImages', () => {
 
   it('accepts a docker.io/library/ prefix on our repositories', () => {
     expect(staleDaemonImages([`docker.io/library/${LOCAL}:0.1.0`], '0.70.2')).toEqual([`docker.io/library/${LOCAL}:0.1.0`]);
+  });
+});
+
+describe('maxConcurrentTurns', () => {
+  it('passes the cap to the container as an env var, only when set', () => {
+    expect(runArgs({ ...spec, maxConcurrentTurns: 8 })).toEqual(expect.arrayContaining(['--env', 'AGENT_THREADS_MAX_CONCURRENT_TURNS=8']));
+    expect(runArgs(spec).join(' ')).not.toContain('MAX_CONCURRENT_TURNS');
+  });
+  it('resolves only whole numbers from 1 to 64', () => {
+    expect([resolveDaemonMaxTurns(8), resolveDaemonMaxTurns(0), resolveDaemonMaxTurns(65), resolveDaemonMaxTurns(2.5), resolveDaemonMaxTurns(null)]).toEqual([8, undefined, undefined, undefined, undefined]);
   });
 });

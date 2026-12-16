@@ -375,6 +375,8 @@ export interface LocalDaemonSettings {
   memory?: string;
   /** CPUs of the container, a whole number 1-64 (default 4). Applied when the container is created (Update). */
   cpus?: number;
+  /** Cap on turns the container runs at once, 1-64. Absent = the daemon default. Applied when the container is created (Update). */
+  maxConcurrentTurns?: number;
   /** Auto-recover a wedged daemon (see localDaemon/watchdog.ts). Absent = on; `false` turns it off. */
   watchdog?: boolean;
 }
