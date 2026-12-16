@@ -125,4 +125,16 @@ describe('scheduled work dashboard helpers', () => {
     expect(formatNextOccurrence(item({ enabled: false, nextRun: 10_000 }), 0)).toBeNull();
     expect(formatNextOccurrence(item({ nextRun: undefined }), 0)).toBeNull();
   });
+
+  it('describes per-item harness, model and run-on overrides for a new-thread item', () => {
+    const models = (h: string) => (h === 'codex' ? 'gpt-5.6-codex' : 'sonnet');
+    const r = describeScheduledExecution(item({ agentHarness: 'codex', model: 'gpt-5.7-codex' }), 'claude', models, undefined, 'Homelab');
+    expect(r.summary).toBe('New thread · Codex · gpt-5.7-codex · Homelab');
+    expect(r.detail).toContain('its Codex harness override');
+    expect(r.detail).toContain('running on Homelab');
+    // Harness override only: model falls back to that harness's own default, not the global harness's.
+    expect(describeScheduledExecution(item({ agentHarness: 'codex' }), 'claude', models).summary).toBe('New thread · Codex · gpt-5.6-codex');
+    // No overrides: unchanged global wording, no run-on suffix.
+    expect(describeScheduledExecution(item(), 'claude', models).summary).toBe('New thread · Claude · sonnet');
+  });
 });

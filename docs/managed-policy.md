@@ -47,7 +47,8 @@ allows no host.
 
 ### Scheduled items
 
-A scheduled item always starts a local thread with the default harness. If the policy forbids the machine target or
+A scheduled item starts its thread on the item's own `runOn` / `agentHarness` when set, otherwise on the global Run-on
+priority list and default harness. The cycle is pre-checked against this computer and the default harness; the thread's own send re-checks the real target. If the policy forbids the target or
 that harness, the cycle records an error run on the item with the policy's reason (visible in the item's run history)
 and the scheduler carries on; the item resumes by itself when the policy is relaxed.
 

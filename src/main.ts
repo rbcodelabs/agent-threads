@@ -1607,7 +1607,7 @@ export default class ClaudeThreadsPlugin extends Plugin {
       },
       createThread: (title, cwd, projectId, scheduledItemId) => this.createScheduledThread(title, cwd, projectId, scheduledItemId),
       sendMessage: (threadId, prompt) => this.manager.sendMessage(threadId, prompt),
-      // A scheduled item always starts a LOCAL thread with the default harness; refuse it (as a run error on the item)
+      // Pre-check against this computer + default harness (the thread's own send re-checks the real target); refuse it (as a run error on the item)
       // when the administrator's policy forbids that, instead of creating a thread that can never run.
       assertCanLaunchNewThread: () => this.manager.assertLaunchAllowedNow({ kind: 'machine' }, this.settings.agentHarness ?? 'claude'),
       getDefaultCwd: () => this.getEffectiveCwd(),
@@ -2363,7 +2363,27 @@ export default class ClaudeThreadsPlugin extends Plugin {
 
   /** Thread for one run of a scheduled item (the Scheduler's createThread). */
   createScheduledThread(title: string, cwd: string, projectId?: string, scheduledItemId?: string): Thread {
-    const thread = this.manager.createThread(title, cwd, projectId);
+    const item = scheduledItemId ? (this.settings.scheduledItems ?? []).find((i) => i.id === scheduledItemId) : undefined;
+    // Per-item override wins; otherwise follow the global Run-on priority list like an interactive new thread.
+    let remote: RunOnRemote | undefined;
+    if (item?.runOn === RUN_ON_LOCAL_TARGET) {
+      remote = undefined;
+    } else if (item?.runOn) {
+      const daemon = (this.settings.remoteDaemons ?? []).find((d) => d.id === item.runOn);
+      if (!daemon) throw new Error(`Unknown run-on target "${item.runOn}" for scheduled item "${item.name}".`);
+      remote = this.remoteForDaemon(daemon, projectId);
+      if (!remote) throw new Error(`No usable working directory on ${daemon.name} for scheduled item "${item.name}".`);
+    } else if (this.settings.runOnPriority !== undefined) {
+      remote = this.resolveDefaultRunOnRemote(projectId, item?.agentHarness);
+    }
+    const thread = remote
+      ? this.manager.createRemoteThread(
+        title,
+        { daemonId: remote.daemonId, remoteCwd: remote.cwd, clientId: this.settings.remoteClientId ?? 'unknown', agentHarness: item?.agentHarness ?? this.settings.agentHarness ?? 'claude' },
+        projectId,
+      )
+      : this.manager.createThread(title, cwd, projectId, item?.agentHarness);
+    if (item?.model) this.manager.setThreadModel(thread.id, item.model);
     // Scheduled sessions should not block on permission prompts. When the
     // global permissionMode is 'default' (ask every time), override to
     // 'dontAsk' so unattended runs complete without hanging.
@@ -2374,7 +2394,6 @@ export default class ClaudeThreadsPlugin extends Plugin {
     // "Scheduled: <name>" footer pill. Captured once at creation time —
     // not kept in sync with later renames of the scheduled item.
     if (scheduledItemId) {
-      const item = (this.settings.scheduledItems ?? []).find((i) => i.id === scheduledItemId);
       thread.scheduledItemId = scheduledItemId;
       thread.scheduledItemName = item?.name;
       // Denylist inherited from the thread that created the item
@@ -4623,6 +4642,11 @@ export default class ClaudeThreadsPlugin extends Plugin {
     if (!resolution.daemonId) return undefined;
     const daemon = daemons.find((d) => d.id === resolution.daemonId);
     if (!daemon) return undefined;
+    return this.remoteForDaemon(daemon, projectId);
+  }
+
+  /** Map a configured daemon to a run-on target, translating the local project cwd to the remote machine. */
+  private remoteForDaemon(daemon: NonNullable<PluginSettings['remoteDaemons']>[number], projectId?: string): RunOnRemote | undefined {
     const project = projectId ? this.manager.getProject(projectId) : undefined;
     const localCwd = project ? this.manager.getProjectCwd(project) : this.getEffectiveCwd();
     const mounts = this.localDaemonMounts(daemon.id);
