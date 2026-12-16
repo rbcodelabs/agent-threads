@@ -262,6 +262,7 @@ export class HarnessSessionDriver implements SessionDriver {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly ready: Promise<void>;
   private closed = false;
+  private preflight: Promise<void> | undefined;
   /** A send was accepted but the harness has not been handed it yet. */
   private sendAccepted = false;
   private stateScheduled = false;
@@ -290,6 +291,9 @@ export class HarnessSessionDriver implements SessionDriver {
     this.hostServers = harnessKind === 'claude' ? buildHostServers(hostCtx) : { servers: {}, dispose: () => {} };
     const dynamicTools = harnessKind === 'claude' ? [] : buildHostDynamicTools(hostCtx);
     this.emitState();
+    // Tell the host only after the advisory auth notice had its chance: stopping the driver drops late events, and a
+    // session that dies at once (bad token, missing CLI) is exactly where that notice matters.
+    this.harness.onEnded?.(() => { void (this.preflight ?? Promise.resolve()).then(() => { if (!this.closed) ctx.onEnded?.(); }); });
     const daemonMcp = deps.daemonMcp?.();
     this.unresolvedMcp = daemonMcp?.unresolved ?? [];
     const sessionSecretEnv = { ...(harnessKind === 'claude' ? deps.secretEnv : {}), ...(deps.sessionEnv?.(ctx.spec) ?? {}) };
@@ -304,7 +308,7 @@ export class HarnessSessionDriver implements SessionDriver {
       preApprove: (toolName) => isProxiedHostTool(toolName, ctx.hostTools?.manifest() ?? {}),
     });
     try { deps.onSessionStart?.(ctx.spec.cwd); } catch { /* a refresh must never stop a session from starting */ }
-    void this.runAuthPreflight();
+    this.preflight = this.runAuthPreflight();
     this.ready = this.harness.start(options).catch((err: unknown) => {
       this.emit({ name: 'onError', args: [toWireArg(err instanceof Error ? err : new Error(String(err)))] } as WireEvent);
       this.scheduleState();
@@ -326,6 +330,7 @@ export class HarnessSessionDriver implements SessionDriver {
   get hasPendingPermission(): boolean { return this.pending.size > 0 || this.harness.hasPendingPermission; }
   get cwd(): string | undefined { return this.harness.cwd ?? this.ctx.spec.cwd; }
   get lastActivityAt(): number { return this._lastActivityAt; }
+  get ended(): boolean { return this.closed || this.harness.hasEnded?.() === true; }
   get nativeSessionId(): string | undefined { return this.native; }
 
   canIdleReap(): boolean {

@@ -134,6 +134,9 @@ export class ThreadSession {
 
   // --- state surface for a reaper / UI, per ADR-0002 §3 ---
   private _turnInFlight = false;
+  /** The pump ended on its own (not via close() or an internal restart); cleared by start(). */
+  private ended = false;
+  private endedListeners: Array<() => void> = [];
   private _pendingInteractiveCallbacks = 0;
   private _lastActivityAt = Date.now();
 
@@ -171,6 +174,15 @@ export class ThreadSession {
    */
   canIdleReap(): boolean {
     return !this._turnInFlight && !this.hasPendingPermission;
+  }
+
+  /** True once the pump ended by itself; such a session can never take a send again without a fresh start(). */
+  hasEnded(): boolean {
+    return this.ended;
+  }
+
+  onEnded(listener: () => void): void {
+    this.endedListeners.push(listener);
   }
 
   /** `!turnInFlight`, per ADR-0002 §2's interface sketch. */
@@ -251,6 +263,7 @@ export class ThreadSession {
     this.currentOptions = options;
     this.lastKnownSessionId = options.resume;
     this.interrupted = false;
+    this.ended = false;
     this.recapEmitted = false;
     this.pendingAuthFailure = null;
     this._turnInFlight = false;
@@ -1286,6 +1299,10 @@ export class ThreadSession {
           this.query = null;
         }
         this.endChannel();
+        this.ended = true;
+        for (const l of this.endedListeners) {
+          try { l(); } catch (listenerErr) { console.error('[ClaudeThreads] ThreadSession onEnded listener failed:', listenerErr); }
+        }
       }
     }
   }
