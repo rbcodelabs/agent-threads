@@ -25,7 +25,7 @@ import type { HostMcpSource } from './hostMcpClient';
 
 export const CLAUDE_THREADS_SERVER = 'claude_threads';
 /** Local-path upload/download: its paths are on this computer, so it is not offered to a remote thread (design 2). */
-export const NEVER_PROXIED_SERVERS: ReadonlySet<string> = new Set(['google-drive-files']);
+export const NEVER_PROXIED_SERVERS: ReadonlySet<string> = new Set(['google-drive-files', 'google-gmail-files']);
 
 export type HostManifest = Record<string, RemoteHostToolSpec[]>;
 
