@@ -194,6 +194,8 @@ test.describe('quick actions', () => {
       await page.evaluate((id) => (window as any).__q.perm(id, 1), THREADS); // another orchestrator's prompt must stay untouched
       await open(page);
       await page.locator(`${POP} button`, { hasText: new RegExp(`^${label}`) }).first().click();
+      // "Always" is the compact `Always ▾` control: opening it resolves nothing, the choice does.
+      if (label === 'Always') await page.locator(`${POP} .ct-permission-choice`, { hasText: 'Every session' }).first().click();
       await expect(page.locator(POP)).toBeHidden();
       const res = await page.evaluate(() => (window as any).__resolutions);
       expect(res).toHaveLength(1);

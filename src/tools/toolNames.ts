@@ -52,7 +52,7 @@ export const LEGACY_TO_CANONICAL_TOOL_NAMES: Readonly<Record<string, string>> = 
 export const BROWSER_TOOL_NAMES = [
   'browser_navigate', 'browser_snapshot', 'browser_read_text', 'browser_click', 'browser_type',
   'browser_screenshot', 'browser_status', 'browser_close', 'browser_resize', 'browser_save_page',
-  'browser_console', 'browser_network', 'browser_scroll', 'browser_eval',
+  'browser_console', 'browser_network', 'browser_scroll', 'browser_eval', 'browser_request_handoff',
 ] as const;
 
 /** Legacy tool names per domain (browser tools use their only name). */

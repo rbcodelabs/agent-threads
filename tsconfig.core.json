@@ -102,6 +102,7 @@
     "src/remoteAlwaysAllow.ts",
     "src/resumeFailureRecovery.ts",
     "src/secretRedaction.ts",
+    "src/sessionAllow.ts",
     "src/setupTokenParse.ts",
     "src/setupTokenSession.ts",
     "src/skillManager.ts",

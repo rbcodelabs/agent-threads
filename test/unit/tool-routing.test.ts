@@ -28,7 +28,7 @@ function fullRoster(): string[] {
   const { claude_threads, obsidian } = createClaudeThreadsMcpServers(app, {
     enableOpenUrl: true,
     // The browser tools only close over the browser; none is called here.
-    browser: { canSavePages: true } as never,
+    browser: { canSavePages: true, canRequestHandoff: true } as never,
   });
   return [...names(claude_threads), ...names(obsidian)];
 }
@@ -117,7 +117,7 @@ describe('toolRouting routes', () => {
   it('pins the exact read-only tool set every group can ever offer', () => {
     expect(toolsRouted('host', ALL_GROUPS).sort()).toEqual([
       'agent_threads_help',
-      'browser_click', 'browser_close', 'browser_console', 'browser_navigate', 'browser_network', 'browser_read_text', 'browser_resize',
+      'browser_click', 'browser_close', 'browser_console', 'browser_navigate', 'browser_network', 'browser_read_text', 'browser_request_handoff', 'browser_resize',
       'browser_screenshot', 'browser_scroll', 'browser_snapshot', 'browser_status', 'browser_type',
       'list_watched_documents',
       'skills_get', 'skills_list_installed', 'skills_list_sources', 'skills_search',

@@ -52,7 +52,15 @@ const settingsOf = (page: Page) => page.evaluate(() => {
   const s = (window as any).__view.plugin.settings;
   return { local: s.alwaysAllowedTools, remote: s.remoteAlwaysAllowedTools };
 });
-const always = (page: Page) => page.locator('.ct-permission-card').getByRole('button', { name: 'Always Allow', exact: true });
+/** The compact `Always ▾` toggle on the card. */
+const always = (page: Page) => page.locator('.ct-permission-card .ct-permission-always').first();
+/** Menu items stay in the DOM while the menu is closed, so absence checks use the class, not the accessible role (hidden items have none). */
+const everySessionItem = (page: Page) => page.locator('.ct-permission-card .ct-permission-choice', { hasText: 'Every session' });
+/** Open the Always menu and pick "Every session" (the saved, per-daemon-scoped approval). */
+async function chooseEverySession(page: Page): Promise<void> {
+  await always(page).click();
+  await everySessionItem(page).first().click();
+}
 
 test.describe('ThreadsView: Always Allow on a remote thread', () => {
   test('shows the button, persists under the daemon, and skips the card next time', async ({ page }) => {
@@ -63,7 +71,7 @@ test.describe('ThreadsView: Always Allow on a remote thread', () => {
     await settleView(page);
     await page.addStyleTag({ content: '.ct-scroll-bottom-pill { display: none !important; }' });
     await shot(page, 'threads-remote-card-1280.png');
-    await always(page).click();
+    await chooseEverySession(page);
     await expect(page.locator('.ct-permission-card')).toHaveCount(0);
     expect(await decision(page, 'a')).toBe(true);
     expect(await settingsOf(page)).toEqual({ local: [], remote: { 'my-server': ['mcp__x__read_file'] } });
@@ -96,7 +104,7 @@ test.describe('ThreadsView: Always Allow on a remote thread', () => {
     await request(page, localId, 'mcp__x__read_file', 'a');
     await expect(page.locator('.ct-permission-card')).toBeVisible();
     expect(await decision(page, 'a')).toBeNull();
-    await always(page).click();
+    await chooseEverySession(page);
     expect(await decision(page, 'a')).toBe(true);
     expect(await settingsOf(page)).toEqual({ local: ['mcp__x__read_file'], remote: { 'my-server': ['mcp__x__read_file'] } });
   });
@@ -120,7 +128,7 @@ test.describe('ThreadsView: Always Allow on a remote thread', () => {
       await page.evaluate((t) => { (window as any).__view.plugin.settings.remoteAlwaysAllowedTools = { 'my-server': [t] }; }, tool);
       await request(page, REMOTE_THREAD, tool, 'a', '{"command":"ls"}');
       await expect(page.locator('.ct-permission-card')).toBeVisible();
-      await expect(always(page)).toHaveCount(0);
+      await expect(everySessionItem(page)).toHaveCount(0); // no saved every-session approval, however the menu looks
       await expect(page.locator('.ct-permission-card').getByRole('button', { name: 'Allow once' }).or(page.locator('.ct-permission-card').getByRole('button', { name: 'Allow', exact: true }))).toBeVisible();
       expect(await decision(page, 'a')).toBeNull();
       if (SHOTS && tool === 'host_exec') await shot(page, 'threads-remote-host-exec-1280.png');
@@ -138,7 +146,7 @@ test.describe('ThreadsView: Always Allow on a remote thread', () => {
     await settleView(page);
     await page.addStyleTag({ content: '.ct-scroll-bottom-pill { display: none !important; }' });
     await shot(page, 'threads-remote-card-390.png');
-    await always(page).click();
+    await chooseEverySession(page);
     expect(await decision(page, 'a')).toBe(true);
   });
 });
@@ -172,6 +180,7 @@ for (const [label, query, always_name] of [['AgentDashboard', '?dashboard=1', 'A
       await expect(btn(page).first()).toBeVisible();
       await shot(page, `${label}-remote-1280.png`);
       await btn(page).first().click();
+      await page.locator('.ct-permission-choice', { hasText: 'Every session' }).first().click();
       const r = await page.evaluate(() => {
         const w = window as any; const s = (w.__kanban as any).plugin.settings;
         return { local: s.alwaysAllowedTools, remote: s.remoteAlwaysAllowedTools, resolved: w.__resolved, saves: w.__getSaveSettingsCalls() - w.__saves0 };
@@ -189,7 +198,7 @@ for (const [label, query, always_name] of [['AgentDashboard', '?dashboard=1', 'A
       });
       await page.waitForTimeout(300);
       await expect(page.locator('.ct-permission-btn.ct-permission-allow').first()).toBeVisible();
-      await expect(btn(page).filter({ hasText: /^Always( Allow)?$/ })).toHaveCount(0);
+      await expect(page.locator('.ct-permission-choice', { hasText: 'Every session' })).toHaveCount(0);
     });
 
     test('mobile width fits', async ({ page }) => {

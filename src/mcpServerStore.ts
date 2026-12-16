@@ -347,7 +347,8 @@ export function createMcpRegistration(host: {
 /** Server names must be safe to use as a JSON object key / shell-ish identifier. */
 const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
-const PLACEHOLDER_PATTERN = /\$\{([^}]+)\}/g;
+// A name cannot contain `}` or `$`, so a long run of `${{|${{|…` cannot make the scan quadratic; 256 is far beyond any real name.
+const PLACEHOLDER_PATTERN = /\$\{([^}$]{1,256})\}/g;
 
 /** One entry flattened for the settings UI (name folded in alongside its config). */
 export interface McpServerEntry {

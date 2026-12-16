@@ -415,5 +415,6 @@ describe('host_exec exposure', () => {
     expect(s.claude_threads.tools.map(t => t.name).sort()).toEqual([...CANONICAL_TOOLS, 'host_exec'].sort());
     expect(s.obsidian.tools.map(t => t.name).sort()).toEqual(LEGACY_TOOLS);
     expect(s.claude_threads.harnessTools.find(t => t.name === 'host_exec')?.requiresApproval).toBe(true);
+    expect(s.claude_threads.harnessTools.find(t => t.name === 'host_exec')?.alwaysLoad).toBe(true);
   });
 });

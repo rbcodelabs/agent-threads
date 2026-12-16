@@ -22,6 +22,8 @@ export interface BrowserCardCallbacks {
   /** Click on a real screenshot: open it larger. */
   openScreenshot(src: string, vm: BrowserSessionViewModel): void;
   takeControl(): void;
+  /** Voluntary take over of the agent's own page (no request pending). */
+  takeOver(): void;
   notNow(): void;
   returnControl(): void;
   /** Pointer / keyboard aimed at the login frame while the human is in control. */
@@ -30,6 +32,8 @@ export interface BrowserCardCallbacks {
 }
 
 export interface BrowserCardInput {
+  /** Offer a "Take over" button: a live session with a handoff controller and no handoff in progress. */
+  canTakeOver?: boolean;
   vm: BrowserSessionViewModel;
   /** Latest real screenshot for this session, if the resolver found one. */
   screenshotSrc: string | null;
@@ -88,8 +92,9 @@ function skeleton(parent: HTMLElement): HTMLElement {
   return skel;
 }
 
-function ringEl(remaining: number): HTMLElement {
+function ringEl(remaining: number, total: number = HANDOFF_TTL_SECONDS): HTMLElement {
   const ring = document.createElement('span');
+  ring.dataset.total = String(total);
   ring.className = 'ct-bc-ring';
   ring.setAttribute('aria-hidden', 'true');
   const ns = 'http://www.w3.org/2000/svg';
@@ -112,7 +117,7 @@ function ringEl(remaining: number): HTMLElement {
 function paintRing(ring: HTMLElement, remaining: number): void {
   const val = ring.querySelector('.ct-bc-ring-val');
   const label = ring.querySelector('b');
-  val?.setAttribute('stroke-dashoffset', (RING_C * (1 - remaining / HANDOFF_TTL_SECONDS)).toFixed(2));
+  val?.setAttribute('stroke-dashoffset', (RING_C * (1 - remaining / (Number(ring.dataset.total) || HANDOFF_TTL_SECONDS))).toFixed(2));
   if (label) label.textContent = String(remaining);
 }
 
@@ -171,7 +176,7 @@ export function renderBrowserSessionCard(
       : vm.banner.subtitle;
     text.createSpan({ cls: 'ct-bc-mode-sub', text: sub });
     if (vm.banner.showRing && vm.banner.remainingSeconds !== undefined) {
-      banner.appendChild(ringEl(vm.banner.remainingSeconds));
+      banner.appendChild(ringEl(vm.banner.remainingSeconds, vm.banner.totalSeconds));
     }
   }
 
@@ -301,7 +306,7 @@ export function renderBrowserSessionCard(
   let primary: HTMLElement | null = null;
   if (vm.actions === 'request') {
     const actions = side.createDiv('ct-bc-actions');
-    primary = actions.createEl('button', { cls: 'ct-bc-btn is-primary', text: 'Take control', attr: { type: 'button' } });
+    primary = actions.createEl('button', { cls: 'ct-bc-btn is-primary', text: vm.requestLabel ?? 'Take control', attr: { type: 'button' } });
     primary.addEventListener('click', () => callbacks.takeControl());
     actions.createEl('button', { cls: 'ct-bc-btn', text: 'Not now', attr: { type: 'button' } })
       .addEventListener('click', () => callbacks.notNow());
@@ -315,6 +320,14 @@ export function renderBrowserSessionCard(
     agent.append('Claude is waiting');
     primary = actions.createEl('button', { cls: 'ct-bc-btn is-primary is-big', text: 'Return control', attr: { type: 'button' } });
     primary.addEventListener('click', () => callbacks.returnControl());
+  } else if (input.canTakeOver) {
+    const actions = side.createDiv('ct-bc-actions');
+    const takeOver = actions.createEl('button', {
+      cls: 'ct-bc-btn',
+      text: 'Take over',
+      attr: { type: 'button', title: 'Drive this page yourself (sign in, solve a captcha). Claude waits until you return control.' },
+    });
+    takeOver.addEventListener('click', () => callbacks.takeOver());
   } else if (vm.hint) {
     const actions = side.createDiv('ct-bc-actions');
     const hint = actions.createSpan('ct-bc-hint');

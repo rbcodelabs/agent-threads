@@ -1320,10 +1320,17 @@ export interface PluginSettings {
    */
   remoteAlwaysAllowedTools: Record<string, string[]>;
   /**
-   * Command prefixes (`git status`, `npm test`) the user always-allowed on a `host_exec` card.
-   * Separate from alwaysAllowedTools, which never holds host_exec. See hostExecPrefix.ts.
+   * Command prefixes (`git status`, `npm test`) the user always-allowed on a `host_exec` card for the
+   * managed local daemon. Separate from alwaysAllowedTools, which never holds host_exec. See hostExecPrefix.ts.
    */
   hostExecAlwaysAllowedPrefixes: string[];
+  /**
+   * Command prefixes (`git status`, `npm test`) the user always-allowed on a `host_exec` card for a
+   * non-local remote daemon: `Thread.remote.daemonId` -> prefixes. Kept separate from
+   * `hostExecAlwaysAllowedPrefixes` so remote daemons never inherit local standing approvals and daemons
+   * stay isolated from each other. See hostExecPrefix.ts.
+   */
+  remoteHostExecAlwaysAllowedPrefixes?: Record<string, string[]>;
   disallowedTools: string[];
   threads: Thread[];
   projects: Project[];
@@ -1613,6 +1620,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   alwaysAllowedTools: [],
   remoteAlwaysAllowedTools: {},
   hostExecAlwaysAllowedPrefixes: [],
+  remoteHostExecAlwaysAllowedPrefixes: {},
   disallowedTools: ['CronCreate', 'CronDelete', 'CronList', 'CronUpdate'],
   threads: [],
   projects: [],

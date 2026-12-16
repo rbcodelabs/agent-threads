@@ -55,7 +55,7 @@ Then open the **Agents List**, press **New thread**, type what you want and hit 
 |---|---|
 | **Conversations** | Streaming Markdown, tool-call pills and groups, persistent sessions, auto-named tabs, thread summaries, compressed view |
 | **Many agents at once** | Agents List, Agent Board, sub-agent tree, Projects with shared context, message queue |
-| **Control** | Inline permission cards, Plan Mode, cancel and restore, Always Allow rules, MCP elicitation |
+| **Control** | Inline permission cards, Plan Mode, cancel and restore, Always Allow rules (this session or every session, from one compact Always menu), MCP elicitation |
 | **Vault integration** | `@` file mentions, clickable wikilinks, chat about or watch a note, edited-files focus, Skills Manager |
 | **Automation** | `/goal`, `/loop`, scheduled runs, Claude Code skills and slash commands, MCP servers (including OAuth ones) |
 | **Reach** | Remote daemons, a local container daemon, mobile remote access, push-to-talk voice input, an agent browser, and Web Viewer viewport presets (`Fill`, `Desktop`, `Tablet`, `Mobile`) with **Pick**-to-Thread element feedback (Geode desktop) |
@@ -71,7 +71,7 @@ The complete list is in the [feature reference](docs/features.md).
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot-permission.png" width="800" alt="Inline permission request: Deny, Allow or Always Allow before the agent edits a file" />
+  <img src="docs/images/screenshot-permission.png" width="800" alt="Inline permission request: Deny, Allow or an Always menu (this session or every session) before the agent edits a file" />
 </p>
 
 ## Prerequisites

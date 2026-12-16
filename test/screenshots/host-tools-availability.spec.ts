@@ -15,13 +15,15 @@ async function openMcp(page: Page) {
   await page.goto(settingsUrl + '?mcpSync=1');
   await page.waitForSelector('.ct-settings-shell');
   await page.getByLabel('Settings section').selectOption('mcp');
+  // Rows start collapsed; the Available on controls live in the open row.
+  await page.locator('.ct-mcp-row-toggle').evaluateAll((els) => els.forEach((e) => (e as HTMLElement).click()));
   await page.waitForSelector('.ct-mcp-available');
 }
 
 test.describe('Settings, MCP: Available on (OAuth servers)', () => {
   test('a toggle opts one server in for one daemon, naming only that server', async ({ page }) => {
     await openMcp(page);
-    const row = page.locator('.setting-item', { has: page.locator('.setting-item-name', { hasText: /^vercel/ }) });
+    const row = page.locator('.ct-mcp-row[data-server="vercel"]');
     await expect(row).toContainText('Runs on this computer and is proxied to the daemon');
     await expect(row).toContainText('Not available on Homelab.');
     await page.getByLabel('Make vercel available on Homelab').check();
@@ -29,7 +31,7 @@ test.describe('Settings, MCP: Available on (OAuth servers)', () => {
     await expect(page.getByLabel('Make vercel available on Homelab')).toBeChecked();
     expect(await saved(page, 'plain-box')).toBeUndefined();
     await settleView(page);
-    await expect(page.locator('.ct-oauth-mcp-servers-list')).toHaveScreenshot('mcp-oauth-available-on.png');
+    await expect(page.locator('.ct-mcp-rows')).toHaveScreenshot('mcp-oauth-available-on.png');
     // The explicit "Turn on" button does the same for another daemon, and off cleans up completely.
     await page.getByLabel('Make vercel available on Plain box').check();
     await expect.poll(() => saved(page, 'plain-box')).toEqual({ enabled: true, routes: { vercel: 'host' } });
