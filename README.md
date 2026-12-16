@@ -47,6 +47,8 @@ Open a vault. On the first-run onboarding screen, the **Recommended: Agent Threa
 
 > **Upgrade compatibility:** the repository, plugin ID, install folder, saved command IDs, workspace view types, and `claude_threads` MCP namespace retain their historical names so existing installations, hotkeys, layouts, and automations continue to work.
 
+**Set up the local daemon (recommended, desktop).** On a first run, Agent Threads offers a short guided setup: it prepares a sandboxed container on your Mac, starts the daemon, and signs you in to Claude once. Agents run there by default, so they keep working when you close the app. In Geode it is also the first step under **Agent Threads** in the Getting Started checklist, and you can reopen it any time from the command palette (**Set up the local daemon**). Raw container output is tucked behind **Show details**. Macs that cannot run it (Intel, older macOS) are not offered it.
+
 Then open the **Agents List**, press **New thread**, type what you want and hit Enter.
 
 ## What you get

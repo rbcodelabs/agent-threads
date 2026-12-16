@@ -12221,3 +12221,24 @@ button.ct-agent-crumb:focus-visible {
 /* Main transcript window: the "Show earlier messages" row above the first drawn message. */
 .ct-messages-older { display: flex; justify-content: center; padding: 8px 0; }
 .ct-messages-older-btn { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+
+/* Local daemon: guided setup dialog and the friendlier progress block in Settings */
+.ct-daemon-setup-modal { max-width: 520px; }
+.ct-daemon-setup-lede { color: var(--text-muted); }
+.ct-daemon-setup-stages { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ct-daemon-setup-stage { display: flex; gap: 10px; align-items: flex-start; color: var(--text-muted); }
+.ct-daemon-setup-mark { width: 1.4em; text-align: center; font-weight: 600; }
+.ct-daemon-setup-stage-title { color: var(--text-normal); }
+.ct-daemon-setup-stage-pending .ct-daemon-setup-stage-title { color: var(--text-muted); }
+.ct-daemon-setup-stage-done .ct-daemon-setup-mark { color: var(--color-green, #2f9e44); }
+.ct-daemon-setup-stage-active .ct-daemon-setup-mark { color: var(--interactive-accent); }
+.ct-daemon-setup-stage-error .ct-daemon-setup-mark, .ct-daemon-setup-stage-error .ct-daemon-setup-stage-title { color: var(--text-error, var(--color-red)); }
+.ct-daemon-setup-stage-blurb { font-size: var(--font-ui-smaller); }
+.ct-daemon-setup-headline { font-weight: 500; margin: 6px 0; }
+.ct-daemon-setup-error { color: var(--text-error, var(--color-red)); margin: 8px 0; white-space: pre-wrap; }
+.ct-daemon-setup-signin { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.ct-daemon-setup-code { display: flex; flex-direction: column; gap: 6px; }
+.ct-daemon-setup-details summary, .ct-local-daemon-details summary { cursor: pointer; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.ct-daemon-setup-details pre, .ct-local-daemon-details pre { max-height: 180px; overflow: auto; font-size: var(--font-ui-smaller); white-space: pre-wrap; user-select: text; }
+.ct-daemon-setup-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.ct-daemon-setup-managed { flex: 1 1 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); }

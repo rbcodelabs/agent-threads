@@ -123,7 +123,10 @@ describe('renderLocalDaemonPanel', () => {
     await flush();
     emit();
     await flush();
-    expect(text(parent, '.ct-local-daemon-progress')).toBe('Downloading the daemon image 40%: layer 2');
+    // A friendly headline; the raw output line is kept, but behind the collapsed "Show details".
+    expect(text(parent, '.ct-local-daemon-progress')).toBe('Downloading the daemon image (40%)');
+    expect(text(parent, '.ct-local-daemon-details pre')).toBe('layer 2');
+    expect(parent.querySelector('.ct-local-daemon-details')!.hasAttribute('open')).toBe(false);
     expect([...parent.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
     btn(parent, 'Cancel')!.click();
     expect(d.cancel).toHaveBeenCalled();
