@@ -48,7 +48,7 @@ describe('maxLiveSessions eviction', () => {
     await open('t1', 0); await open('t2', 1);
     clock.t += 5_000;
     host.send('t1', 'ping', 'u1'); // t1 is now the most recently used
-    made[0].turn = false as never; // its turn finished, so it is idle again
+    await made[0].interrupt(); // its turn is over, so it is idle again
     host.open('t3', spec()); await ready(2);
     expect(isOpen('t2')).toBe(false);
     expect(isOpen('t1')).toBe(true);
