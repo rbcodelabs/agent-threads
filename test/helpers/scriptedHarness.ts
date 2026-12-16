@@ -35,6 +35,16 @@ export class ScriptedHarness implements HarnessSession {
   get cwd(): string | undefined { return this.options?.cwd; }
   get hasPendingPermission(): boolean { return this.pendingCallbacks > 0; }
   canIdleReap(): boolean { return !this.turn && this.pendingCallbacks === 0; }
+  private endedFlag = false;
+  private endedListeners: Array<() => void> = [];
+  hasEnded(): boolean { return this.endedFlag; }
+  onEnded(listener: () => void): void { this.endedListeners.push(listener); }
+  /** Like ThreadSession's pump ending on its own: the session is dead, later sends throw, listeners fire (unless `silent`). */
+  die(opts: { silent?: boolean } = {}): void {
+    this.endedFlag = true;
+    this.turn = false;
+    if (!opts.silent) for (const l of this.endedListeners) l();
+  }
 
   async start(options: HarnessSessionOptions): Promise<void> {
     if (this.startError) throw this.startError;
@@ -44,6 +54,7 @@ export class ScriptedHarness implements HarnessSession {
   }
 
   send(text: string, images?: ImageAttachment[], uuid?: string): void {
+    if (this.endedFlag) throw new Error('ThreadSession.send() called before start() (or after close())');
     this.sent.push({ text, images, uuid });
     this.turn = true;
   }
