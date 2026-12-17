@@ -585,11 +585,31 @@ export class ThreadHost {
     for (const [id, rt] of this.threads) if (rt.driver?.ended) this.stop(id, rt, 'idle');
   }
 
+  /**
+   * Stop the idle session that was used longest ago (same `canIdleReap` rule as the idle reaper, so a running turn or a
+   * pending permission/question is never touched). Its journal and native session survive; the next send cold-resumes.
+   * @returns false when nothing is evictable.
+   */
+  private evictLeastRecentlyUsedIdle(except: string): boolean {
+    let victim: { id: string; rt: Runtime; at: number } | undefined;
+    for (const [id, rt] of this.threads) {
+      const d = rt.driver;
+      if (id === except || !d || d.ended || !d.canIdleReap()) continue;
+      if (!victim || d.lastActivityAt < victim.at) victim = { id, rt, at: d.lastActivityAt };
+    }
+    if (!victim) return false;
+    this.stop(victim.id, victim.rt, 'idle');
+    return true;
+  }
+
   private startDriver(threadId: string, rt: Runtime, spec: RemoteSessionSpec, resume: string | undefined): void {
     const cap = this.opts.maxLiveSessions;
     if (cap !== undefined) this.releaseEnded();
-    if (cap !== undefined && this.liveSessions() >= cap) {
-      throw new HostError('conflict', `the daemon already has ${cap} live sessions (maxLiveSessions); close or wait for an idle one to be reaped, then retry`);
+    // At the cap, make room by evicting idle sessions (least recently used first) rather than refusing the new one.
+    while (cap !== undefined && this.liveSessions() >= cap) {
+      if (!this.evictLeastRecentlyUsedIdle(threadId)) {
+        throw new HostError('conflict', `the daemon already has ${cap} live sessions (maxLiveSessions) and every one is running a turn or waiting on a person; retry shortly`, true);
+      }
     }
     const gen = ++rt.gen;
     let driver: SessionDriver;

@@ -63,6 +63,7 @@ import {
   LOCAL_DAEMON_ID,
   resolveDaemonCpus,
   resolveDaemonMaxTurns,
+  resolveDaemonMaxLiveSessions,
   resolveDaemonMemory,
   LABEL_SPEC,
   LABEL_VERSION,
@@ -400,7 +401,7 @@ export class LocalDaemonController {
   }
 
   private specFor(vaultPath: string, version: string, port: number): LocalDaemonSpec {
-    return { vaultPath, version, hostPort: port, maskedDirs: this.maskedDirs(vaultPath), externalRoots: this.extRoots, workFolders: this.workFolders, memory: resolveDaemonMemory(this.settings().memory), cpus: resolveDaemonCpus(this.settings().cpus), ...(resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) ? { maxConcurrentTurns: resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) } : {}), harnesses: this.harnesses(), ...(this.settings().allowSyncedStdio ? { allowSyncedStdio: true } : {}) };
+    return { vaultPath, version, hostPort: port, maskedDirs: this.maskedDirs(vaultPath), externalRoots: this.extRoots, workFolders: this.workFolders, memory: resolveDaemonMemory(this.settings().memory), cpus: resolveDaemonCpus(this.settings().cpus), ...(resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) ? { maxConcurrentTurns: resolveDaemonMaxTurns(this.settings().maxConcurrentTurns) } : {}), ...(resolveDaemonMaxLiveSessions(this.settings().maxLiveSessions) ? { maxLiveSessions: resolveDaemonMaxLiveSessions(this.settings().maxLiveSessions) } : {}), harnesses: this.harnesses(), ...(this.settings().allowSyncedStdio ? { allowSyncedStdio: true } : {}) };
   }
 
   private emptyObserved(partial: Partial<Observed>): Observed {

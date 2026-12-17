@@ -377,6 +377,8 @@ export interface LocalDaemonSettings {
   cpus?: number;
   /** Cap on turns the container runs at once, 1-64. Absent = the daemon default. Applied when the container is created (Update). */
   maxConcurrentTurns?: number;
+  /** Open sessions the container keeps live at once, 1-256. Past it the least-recently-used idle one is closed. Absent = the daemon default (8). Applied when the container is created (Update). */
+  maxLiveSessions?: number;
   /** Auto-recover a wedged daemon (see localDaemon/watchdog.ts). Absent = on; `false` turns it off. */
   watchdog?: boolean;
 }

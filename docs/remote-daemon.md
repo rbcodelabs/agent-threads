@@ -676,7 +676,7 @@ Read this before exposing the daemon beyond `127.0.0.1`.
 
 Limits that keep one bad client from exhausting the machine (all in `config.json`, env or flags): at most 64 sockets
 (`maxConnections`) and 16 not-yet-authenticated ones; frames before `hello` are capped at 4 KB; a client that stops reading
-replies is dropped like a slow event consumer; at most 8 live sessions (`maxLiveSessions`); an unanswered permission or
+replies is dropped like a slow event consumer; at most 8 live sessions (`maxLiveSessions`; past it the least-recently-used idle one is closed); an unanswered permission or
 question is canceled after 60 minutes (`requestTimeoutMinutes`, 0 = never) so a forgotten prompt cannot block a turn
 forever. The audit log (`audit.ndjson`) is batched, does not record per-event acknowledgements, and rotates at 5 MB keeping
 three old files. Raw logs (`logs/<thread>.jsonl`) follow the journal retention: files older than `journalTtlDays` are
@@ -1058,8 +1058,13 @@ What to know:
 - **Where the value comes from** (`source`): flag `--max-turns` > environment `AGENT_THREADS_MAX_CONCURRENT_TURNS` >
   `config.json` > default. A change always applies now and is saved, but if the daemon is started with the flag or the environment
   variable, that value wins again after a restart. The reply then carries `persistedButOverridden: true` and the app says so.
-- **Live sessions also limit parallelism.** Each running turn needs a live session, and `maxLiveSessions` (default 8) bounds those.
-  A cap above it is accepted, but the app warns that live sessions will be the binding limit. The two are not linked.
+- **Live sessions are an LRU pool, not a refusal.** Each running turn needs a live session, and `maxLiveSessions` (default 8) bounds
+  how many are open. When a new thread needs a slot at the cap, the daemon closes the least-recently-used *idle* session (the same
+  idle rule as the reaper: no running turn, nothing waiting on a person); its history and native session survive and it resumes on
+  its next message. A session that is running or waiting on you is never closed; if every slot is like that the new thread is
+  refused (retryable). A turn cap above `maxLiveSessions` is accepted, but the app warns that live sessions will bind first. Set the
+  live cap with `--max-live-sessions`, `AGENT_THREADS_MAX_LIVE_SESSIONS` or `maxLiveSessions` in `config.json`; for the local
+  container, "Local daemon: live sessions" in settings.
 - **The managed local daemon** shows its value read-only in Settings, Remote, "Local daemon: concurrent turns". Its admin token stays
   inside the container by design, so change it from inside the container (`agent-threads limits set <n>`, or `maxConcurrentTurns`
   in its `config.json`).

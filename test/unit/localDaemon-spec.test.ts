@@ -22,6 +22,7 @@ import {
   sharedFolderList,
   resolveDaemonCpus,
   resolveDaemonMaxTurns,
+  resolveDaemonMaxLiveSessions,
   resolveDaemonMemory,
   prepareArgs,
   prepareScript,
@@ -316,5 +317,15 @@ describe('maxConcurrentTurns', () => {
   });
   it('resolves only whole numbers from 1 to 64', () => {
     expect([resolveDaemonMaxTurns(8), resolveDaemonMaxTurns(0), resolveDaemonMaxTurns(65), resolveDaemonMaxTurns(2.5), resolveDaemonMaxTurns(null)]).toEqual([8, undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe('maxLiveSessions', () => {
+  it('passes the cap to the container as an env var, only when set', () => {
+    expect(runArgs({ ...spec, maxLiveSessions: 16 })).toEqual(expect.arrayContaining(['--env', 'AGENT_THREADS_MAX_LIVE_SESSIONS=16']));
+    expect(runArgs(spec).join(' ')).not.toContain('MAX_LIVE_SESSIONS');
+  });
+  it('resolves only whole numbers from 1 to 256', () => {
+    expect([resolveDaemonMaxLiveSessions(16), resolveDaemonMaxLiveSessions(0), resolveDaemonMaxLiveSessions(257), resolveDaemonMaxLiveSessions(2.5), resolveDaemonMaxLiveSessions(null)]).toEqual([16, undefined, undefined, undefined, undefined]);
   });
 });

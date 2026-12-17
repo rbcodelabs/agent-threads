@@ -33,6 +33,8 @@ describe('maxLiveSessions slots', () => {
     const { host, made, ready } = setup(2);
     host.open('t1', spec()); host.open('t2', spec());
     await ready(0); await ready(1);
+    host.send('t1', 'a', 'u1'); host.send('t2', 'b', 'u2'); // both busy, so nothing is evictable and the cap refuses
+    await new Promise((r) => setTimeout(r, 10));
     expect(() => host.open('t3', spec())).toThrow(/maxLiveSessions/);
     made[0].die();
     // Release waits for the advisory auth preflight so its notice is not dropped; that is a promise tick, not a timer.
