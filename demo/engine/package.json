@@ -13,6 +13,6 @@
   },
   "dependencies": {
     "@playwright/test": "^1.62.1",
-    "electron": "^42.4.0"
+    "electron": "^42.11.16"
   }
 }
